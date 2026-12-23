@@ -385,7 +385,16 @@ export const useEditor = create<EditorState>()((set, get) => {
           const irSlots =
             irIndex >= 0 && irIndex < s.irSlots.length && typeof preset.customIr.distance === 'number'
               ? s.irSlots.map((ir) =>
-                  ir.index === irIndex ? { ...ir, known: true, distance: preset.customIr.distance, name: 'IR gravado' } : ir,
+                  ir.index === irIndex
+                    ? {
+                        ...ir,
+                        known: true,
+                        present: true,
+                        distance: preset.customIr.distance,
+                        // Preserva o nome/origem local do slot (só define rótulo genérico se não houver).
+                        name: ir.custom && ir.customName ? ir.name : 'IR gravado',
+                      }
+                    : ir,
                 )
               : s.irSlots
           return { presets: { ...s.presets, [slot]: preset }, dirty: { ...s.dirty, [slot]: false }, irSlots }
@@ -432,7 +441,18 @@ export const useEditor = create<EditorState>()((set, get) => {
         set((s) => ({
           irSlots: s.irSlots.map((slot) =>
             slot.index === req.slot
-              ? { index: req.slot, name: 'IR gravado', custom: true, known: true, present: true, distance, sampleRate: 48000, sizeBytes: req.samples.length * 4 + 8 }
+              ? {
+                  index: req.slot,
+                  name: req.name,
+                  custom: true,
+                  known: true,
+                  present: true,
+                  customName: req.name,
+                  source: req.source,
+                  distance,
+                  sampleRate: 48000,
+                  sizeBytes: req.samples.length * 4 + 8,
+                }
               : slot,
           ),
         }))

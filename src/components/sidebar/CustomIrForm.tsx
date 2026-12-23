@@ -20,23 +20,30 @@ const formatRate = (rate: number) => (rate % 1000 === 0 ? String(rate / 1000) : 
 
 export function CustomIrForm() {
   const uid = useId()
-  const { customIr, params } = useActivePreset()
+  const { params } = useActivePreset()
   const irSlots = useEditor((s) => s.irSlots)
   const busy = useEditor((s) => s.busy)
-  const setCustomIr = useEditor((s) => s.setCustomIr)
   const uploadIr = useEditor((s) => s.uploadIr)
 
+  const initialSlot = Math.min(IR_SLOT_COUNT - 1, Math.max(0, params.irCab - 1))
   const [picked, setPicked] = useState<PickedFile | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
-  const [targetSlot, setTargetSlot] = useState(() => Math.min(IR_SLOT_COUNT - 1, Math.max(0, params.irCab - 1)))
+  const [targetSlot, setTargetSlot] = useState(initialSlot)
   const [confirming, setConfirming] = useState(false)
-  // Distância do NOVO IR que será gravado no slot escolhido (cada IR tem a sua).
-  const [uploadDistance, setUploadDistance] = useState(
-    () => irSlots[Math.min(IR_SLOT_COUNT - 1, Math.max(0, params.irCab - 1))]?.distance ?? DEFAULT_DISTANCE,
-  )
+  // Nome, origem e distância são do NOVO IR que será gravado no slot escolhido — cada slot tem os seus.
+  const [irName, setIrName] = useState(() => irSlots[initialSlot]?.customName ?? '')
+  const [irSource, setIrSource] = useState(() => irSlots[initialSlot]?.source ?? '')
+  const [uploadDistance, setUploadDistance] = useState(() => irSlots[initialSlot]?.distance ?? DEFAULT_DISTANCE)
 
   const distance = uploadDistance
   const target = irSlots[targetSlot]
+
+  const loadSlotDraft = (index: number) => {
+    const slot = irSlots[index]
+    setIrName(slot?.customName ?? '')
+    setIrSource(slot?.source ?? '')
+    setUploadDistance(slot?.distance ?? DEFAULT_DISTANCE)
+  }
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -52,16 +59,14 @@ export function CustomIrForm() {
         truncated: decoded.truncated,
         resampled: decoded.resampled,
       })
-      setCustomIr({
-        source: file.name,
-        ...(customIr.name.trim() ? {} : { name: file.name.replace(/\.wav$/i, '') }),
-      })
+      setIrSource(file.name)
+      setIrName((prev) => (prev.trim() ? prev : file.name.replace(/\.wav$/i, '')))
     } catch (err) {
       setFileError(err instanceof Error ? err.message : 'Falha ao ler o arquivo.')
     }
   }
 
-  const canUpload = !!picked && customIr.name.trim().length > 0 && !busy
+  const canUpload = !!picked && irName.trim().length > 0 && !busy
 
   return (
     <div className="flex flex-col gap-3">
@@ -73,9 +78,9 @@ export function CustomIrForm() {
           id={`${uid}-name`}
           className={fieldClass}
           maxLength={32}
-          value={customIr.name}
+          value={irName}
           placeholder="Ex.: Taylor 314 SM57"
-          onChange={(e) => setCustomIr({ name: e.target.value })}
+          onChange={(e) => setIrName(e.target.value)}
         />
       </label>
 
@@ -84,9 +89,9 @@ export function CustomIrForm() {
         <input
           id={`${uid}-source`}
           className={fieldClass}
-          value={customIr.source}
+          value={irSource}
           placeholder="https://… ou nome do .wav"
-          onChange={(e) => setCustomIr({ source: e.target.value })}
+          onChange={(e) => setIrSource(e.target.value)}
         />
       </label>
 
@@ -150,7 +155,7 @@ export function CustomIrForm() {
             onChange={(e) => {
               const next = Number(e.target.value)
               setTargetSlot(next)
-              setUploadDistance(irSlots[next]?.distance ?? DEFAULT_DISTANCE)
+              loadSlotDraft(next)
             }}
           >
             {irSlots.map((slot) => (
@@ -184,10 +189,12 @@ export function CustomIrForm() {
         onConfirm={() => {
           setConfirming(false)
           if (!picked) return
+          const submittedSource = irSource.trim() || picked.fileName
+          if (!irSource.trim()) setIrSource(submittedSource)
           void uploadIr({
             slot: targetSlot,
-            name: customIr.name.trim(),
-            source: customIr.source || picked.fileName,
+            name: irName.trim(),
+            source: submittedSource,
             distance,
             samples: picked.samples,
           })
@@ -195,7 +202,7 @@ export function CustomIrForm() {
       >
         O slot {targetSlot + 1} atualmente contém <strong className="text-foreground">{target?.name}</strong>. Um backup automático será
         feito e depois o setor de flash do slot será apagado para gravar{' '}
-        <strong className="text-foreground">{customIr.name}</strong>. Em seguida o preset ativo passará a usar{' '}
+        <strong className="text-foreground">{irName.trim()}</strong>. Em seguida o preset ativo passará a usar{' '}
         <strong className="text-foreground">IR CAB {targetSlot + 1}</strong> (com a seção IR ligada) e será gravado no pedal.
       </ConfirmDialog>
     </div>

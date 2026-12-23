@@ -17,6 +17,17 @@ export function PedalPanel() {
   const canEditDistance = !!activeIr && activeIr.present !== false
   const distance = activeIr?.distance ?? DEFAULT_DISTANCE
   const distanceLabel = activeIr && activeIr.distance != null ? `${activeIr.distance}%` : '—'
+  // Nome/origem do IR selecionado no IR CAB (metadados locais de cada slot; o pedal não guarda nome).
+  const irCustomLabel = !activeIr
+    ? '— nenhum —'
+    : activeIr.customName
+      ? activeIr.customName
+      : activeIr.custom
+        ? activeIr.name
+        : activeIr.present !== false && activeIr.name !== 'IR de fábrica' && activeIr.name !== 'vazio' && activeIr.known
+          ? activeIr.name
+          : '— nenhum —'
+  const irSource = activeIr?.custom ? activeIr.source : undefined
   const distanceHint =
     irCab === 0
       ? 'Selecione um IR no IR CAB (1–8): cada IR tem a sua própria distância.'
@@ -65,7 +76,8 @@ export function PedalPanel() {
       </div>
 
       <div className="mt-5 flex flex-wrap gap-3 border-t border-pedal-ink/20 pt-4">
-        <Lcd label="IR PERSONALIZADO" value={preset.customIr.name || '— nenhum —'} />
+        <Lcd label="IR PERSONALIZADO" value={irCustomLabel} />
+        {irSource && <Lcd label="ORIGEM" value={irSource} />}
         <div className="flex items-center gap-2">
           <label htmlFor={distanceId} className="text-[11px] font-bold tracking-wider">
             DISTÂNCIA{irCab > 0 ? ` · SLOT ${irCab}` : ''}

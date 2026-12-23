@@ -143,13 +143,13 @@ O relay acima depende de um PC ligado ao pedal; ele serve para quem já tem o PC
 
 - **Knobs:** clique e arraste para cima/baixo (Shift = ajuste fino), use a roda do mouse ou as setas do teclado (PageUp/PageDown, Home/End). Cada knob mostra o valor atual.
 - **A / B / C:** escolhe qual preset você está editando (o seletor físico do pedal não muda pelo protocolo).
-- **IR PERSONALIZADO / DISTÂNCIA / IR CAB:** a **Distância (%) é por IR**: o slider do topo (`DISTÂNCIA · SLOT N`) ajusta o IR selecionado no IR CAB e é gravado no registro daquele slot; fica desabilitado em "Sem IR" ou slot vazio. Cada IR guarda (e mostra na lista) a sua própria distância.
+- **IR PERSONALIZADO / ORIGEM / DISTÂNCIA / IR CAB:** todos refletem o IR selecionado no IR CAB (slot 1–8): nome e origem são metadados locais de cada slot (o pedal não guarda nome; ao reconectar aparecem como "IR gravado"), e a **Distância (%) é por IR** — o slider do topo (`DISTÂNCIA · SLOT N`) ajusta o IR selecionado e é gravado no registro daquele slot; fica desabilitado em "Sem IR" ou slot vazio.
 
 ### Lateral esquerda — presets e IRs
 
 - **Preset:** Ler do pedal / Gravar no pedal (pede confirmação; gravar relê e compara). O ponto vermelho indica alterações não gravadas.
 - **IR CAB · slots 1–8:** escolhe o IR do preset (0 = sem IR; 1–8 = slot 1–8). A distância (%) aparece ao lado quando conhecida.
-- **IR personalizado:** nome, origem, distância, arquivo `.wav` (PCM 16/24/32 ou float 32; 44,1 kHz, 48 kHz, 96 kHz… — taxas diferentes de 48 kHz são reamostradas para 48 kHz e o app avisa no preview), slot de destino e "Gravar IR". Antes de sobrescrever, o slot atual é lido e guardado como backup (WAV) — se o backup falhar, a gravação é cancelada. Ao gravar, o preset ativo passa a usar o IR (IR CAB = nº do slot, seção IR ligada), é aplicado ao vivo e salvo no pedal. O pedal guarda as primeiras 512 amostras a 48 kHz (~10,7 ms) do primeiro canal.
+- **IR personalizado (upload):** nome, origem e distância são o rascunho do **novo IR** para o slot escolhido em "Slot de destino" — trocar o slot recarrega esses campos com os metadados daquele slot. Arquivo `.wav` (PCM 16/24/32 ou float 32; 44,1 kHz, 48 kHz, 96 kHz… — taxas diferentes de 48 kHz são reamostradas para 48 kHz e o app avisa no preview), slot de destino e "Gravar IR". Antes de sobrescrever, o slot atual é lido e guardado como backup (WAV) — se o backup falhar, a gravação é cancelada. Ao gravar, o preset ativo passa a usar o IR (IR CAB = nº do slot, seção IR ligada), é aplicado ao vivo e salvo no pedal. O pedal guarda as primeiras 512 amostras a 48 kHz (~10,7 ms) do primeiro canal.
 
 ### Cadeia de sinal — efeitos
 
@@ -224,7 +224,7 @@ pnpm test
 
 - Validado contra os quadros capturados do CubeSuite (testes) e contra um pedal AC simulado/MIDI mock; a gravação em hardware real foi exercitada pelo autor em testes manuais — faça "Ler do pedal" antes de gravar.
 - O protocolo não oferece reordenação da cadeia (`CAPABILITIES.chainReorder = false`); só a posição visual dos nós pode ser arrastada. O canvas segue a ordem do painel, não uma ordem de processamento confirmada.
-- Nomes de IR e origem (URL/arquivo) são metadados locais do editor (o registro do pedal não guarda nome); a distância (%) fica no registro de cada IR e é editável por slot: ao soltar o slider, o editor regrava só esse campo no setor do slot (com releitura de verificação e restauração do registro original em caso de falha).
+- Nomes de IR e origem (URL/arquivo) são metadados locais do editor, guardados **por slot** durante a sessão (o registro do pedal não guarda nome; depois de reconectar ao pedal os slots aparecem como "IR gravado"); a distância (%) fica no registro de cada IR e é editável por slot: ao soltar o slider, o editor regrava só esse campo no setor do slot (com releitura de verificação e restauração do registro original em caso de falha).
 - Presets de fábrica, restauração de banco/IRs, reset de fábrica e atualização de firmware não estão implementados (firmware é intencionalmente deixado de fora).
 - O seletor A/B/C do pedal não muda pelo protocolo; ele só escolhe qual preset o editor está editando.
 - Sem cabo: o pedal não tem MIDI por Bluetooth. Pelo celular, o caminho é o **relay Wi-Fi** (PC ligado ao pedal por USB); USB-C OTG direto no celular depende do navegador/aparelho e não foi validado.

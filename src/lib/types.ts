@@ -10,6 +10,9 @@ export interface IrSlot {
   present?: boolean
   /** Distância (%) deste IR — cada slot tem a sua, gravada no próprio registro. */
   distance?: number | null
+  /** Nome e origem são metadados locais por slot (o registro do pedal não guarda nome). */
+  customName?: string
+  source?: string
   sampleRate?: number
   sizeBytes?: number
 }
