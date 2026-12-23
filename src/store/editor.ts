@@ -12,6 +12,8 @@ import * as sysex from '../lib/sysex'
 import {
   autoDetect,
   closePorts,
+  isMidiBlockedByPolicy,
+  isPolicyError,
   isWebMidiSupported,
   listPorts,
   midiIO,
@@ -240,15 +242,30 @@ export const useEditor = create<EditorState>()((set, get) => {
       }),
 
     async connect() {
+      const blockedMessage =
+        'Web MIDI bloqueado pelo iframe do preview do v0. Abra o editor em uma nova aba (botão abaixo) e clique em "Conectar via USB-MIDI" por lá.'
       if (!isWebMidiSupported()) {
         setMidi({ status: 'unsupported', message: 'Este navegador não suporta Web MIDI. Use Chrome ou Edge no desktop.' })
+        return
+      }
+      if (isMidiBlockedByPolicy()) {
+        setMidi({ status: 'blocked', message: blockedMessage })
+        log('error', 'Web MIDI bloqueado pela Permissions Policy do iframe.')
         return
       }
       setMidi({ status: 'requesting', message: 'Solicitando permissão MIDI com SysEx…' })
       try {
         await requestAccess()
       } catch (e) {
-        setMidi({ status: 'denied', message: `Permissão MIDI/SysEx negada. ${errorText(e)}` })
+        if (isMidiBlockedByPolicy() || isPolicyError(e)) {
+          setMidi({ status: 'blocked', message: blockedMessage })
+          log('error', 'Web MIDI bloqueado pela Permissions Policy do iframe.')
+          return
+        }
+        setMidi({
+          status: 'denied',
+          message: `Permissão MIDI/SysEx negada ou dispensada. Recarregue a página, clique em "Conectar via USB-MIDI" e escolha "Permitir". (${errorText(e)})`,
+        })
         log('error', 'Permissão Web MIDI (sysex: true) negada.')
         return
       }

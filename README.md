@@ -42,3 +42,5 @@ Os dados iniciais são os **dois presets reais** do AC (Preset 1 → A, Preset 2
 - A ordem dos nós no canvas segue o painel físico; a ordem real de processamento não é confirmada. Reordenação está desabilitada (`CAPABILITIES.chainReorder = false`) — só a posição visual dos nós pode ser arrastada.
 - Toggles on/off por módulo funcionam no simulador; não se sabe se o AC expõe bypass por módulo.
 - Web MIDI não funciona no Safari/Firefox nem em iOS.
+- O Bluetooth do pedal não é usado: a conexão é exclusivamente USB-MIDI (nada de Web Bluetooth). Mantenha o cabo USB conectado.
+- Se o editor estiver aberto dentro do preview do v0 (iframe), o navegador pode bloquear o Web MIDI. Use o botão "Abrir editor em nova aba".

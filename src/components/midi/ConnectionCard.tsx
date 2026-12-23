@@ -1,6 +1,6 @@
 import { useId } from 'react'
-import { TriangleAlert, Usb } from 'lucide-react'
-import type { MidiStatus } from '../../lib/midi'
+import { ExternalLink, TriangleAlert, Usb } from 'lucide-react'
+import { isEmbedded, type MidiStatus } from '../../lib/midi'
 import { useEditor } from '../../store/editor'
 
 const STATUS_LABEL: Record<MidiStatus, { text: string; tone: string }> = {
@@ -9,6 +9,7 @@ const STATUS_LABEL: Record<MidiStatus, { text: string; tone: string }> = {
   requesting: { text: 'Solicitando acesso…', tone: 'text-pedal' },
   denied: { text: 'Permissão negada', tone: 'text-danger' },
   'no-device': { text: 'Pedal não encontrado', tone: 'text-pedal' },
+  blocked: { text: 'Bloqueado pelo preview', tone: 'text-danger' },
   busy: { text: 'Porta MIDI ocupada', tone: 'text-danger' },
   connected: { text: 'Conectado (USB-MIDI)', tone: 'text-active' },
   error: { text: 'Erro de conexão', tone: 'text-danger' },
@@ -50,6 +51,18 @@ export function ConnectionCard() {
       <p role="status" className="text-xs leading-relaxed text-muted">
         {midi.message}
       </p>
+
+      {isEmbedded() && midi.status !== 'connected' && (
+        <a
+          href={window.location.href}
+          target="_blank"
+          rel="noopener"
+          className="flex items-center justify-center gap-1.5 rounded-lg border border-pedal/50 px-3 py-2 text-xs font-semibold text-pedal hover:bg-pedal/10"
+        >
+          <ExternalLink className="size-3.5" aria-hidden="true" />
+          Abrir editor em nova aba (recomendado para USB-MIDI)
+        </a>
+      )}
 
       {midi.status === 'busy' && (
         <p role="alert" className="rounded-lg border border-danger/50 px-3 py-2 text-xs leading-relaxed text-danger">

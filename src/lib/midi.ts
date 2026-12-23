@@ -4,6 +4,7 @@ export type MidiStatus =
   | 'requesting'
   | 'denied'
   | 'no-device'
+  | 'blocked'
   | 'busy'
   | 'connected'
   | 'error'
@@ -40,6 +41,33 @@ let outgoingLogger: ((bytes: number[]) => void) | null = null
 
 export function isWebMidiSupported(): boolean {
   return typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator
+}
+
+/** O preview do v0 roda em iframe; sem allow="midi" a Permissions Policy bloqueia o Web MIDI. */
+export function isMidiBlockedByPolicy(): boolean {
+  if (typeof document === 'undefined') return false
+  const doc = document as Document & {
+    permissionsPolicy?: { allowsFeature(feature: string): boolean }
+    featurePolicy?: { allowsFeature(feature: string): boolean }
+  }
+  const policy = doc.permissionsPolicy ?? doc.featurePolicy
+  try {
+    return policy ? !policy.allowsFeature('midi') : false
+  } catch {
+    return false
+  }
+}
+
+export function isPolicyError(e: unknown): boolean {
+  return e instanceof DOMException && /permissions policy|disallowed/i.test(e.message)
+}
+
+export function isEmbedded(): boolean {
+  try {
+    return window.self !== window.top
+  } catch {
+    return true
+  }
 }
 
 export async function requestAccess(): Promise<MIDIAccess> {
