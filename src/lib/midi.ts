@@ -63,6 +63,17 @@ export function isPolicyError(e: unknown): boolean {
   return e instanceof DOMException && /permissions policy|disallowed/i.test(e.message)
 }
 
+/** Estado da permissão "Dispositivos MIDI" do site (Chrome/Edge), quando disponível. */
+export async function queryMidiPermission(): Promise<PermissionState | 'unknown'> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.permissions) return 'unknown'
+    const status = await navigator.permissions.query({ name: 'midi' } as PermissionDescriptor)
+    return status.state
+  } catch {
+    return 'unknown'
+  }
+}
+
 export function isEmbedded(): boolean {
   try {
     return window.self !== window.top

@@ -78,6 +78,31 @@ export function ConnectionCard() {
         </a>
       )}
 
+      {midi.status === 'denied' && (
+        <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger/50 px-3 py-2.5 text-xs leading-relaxed text-danger">
+          <p className="font-semibold">Como liberar o MIDI neste site:</p>
+          <ol className="flex list-decimal flex-col gap-1 pl-4 text-foreground/90">
+            <li>Clique no ícone de ajustes (ou no cadeado) à esquerda do endereço.</li>
+            <li>
+              Abra “Permissões do site” (ou “Configurações do site”) → <strong>Dispositivos MIDI</strong> → <strong>Permitir</strong>.
+            </li>
+            <li>Recarregue a página e clique em “Conectar via USB-MIDI”; escolha “Permitir” no aviso do navegador.</li>
+          </ol>
+          <p className="text-muted">
+            Atalho: digite <span className="font-mono text-foreground/90">chrome://settings/content/midi</span> (ou{' '}
+            <span className="font-mono text-foreground/90">edge://settings/content/midi</span>) na barra de endereços e remova o bloqueio
+            deste site.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="self-start rounded-lg border border-danger/50 px-2.5 py-1 font-semibold hover:bg-danger/10"
+          >
+            Recarregar página
+          </button>
+        </div>
+      )}
+
       {midi.status === 'busy' && (
         <p role="alert" className="rounded-lg border border-danger/50 px-3 py-2 text-xs leading-relaxed text-danger">
           Outro programa (provavelmente o CubeSuite.exe) está usando a porta. Feche-o, aguarde alguns segundos e clique em

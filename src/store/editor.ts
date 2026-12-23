@@ -28,6 +28,7 @@ import {
   onStateChange,
   openPorts,
   openPortsStillPresent,
+  queryMidiPermission,
   requestAccess,
   setOutgoingLogger,
   type MidiStatus,
@@ -408,11 +409,16 @@ export const useEditor = create<EditorState>()((set, get) => {
           log('error', 'Web MIDI bloqueado pela Permissions Policy do iframe.')
           return
         }
+        const reason = e instanceof DOMException ? `${e.name}: ${e.message}` : errorText(e)
+        const permission = await queryMidiPermission()
         setMidi({
           status: 'denied',
-          message: `Permissão MIDI/SysEx negada ou dispensada. Recarregue a página, clique em "Conectar via USB-MIDI" e escolha "Permitir". (${errorText(e)})`,
+          message:
+            permission === 'denied'
+              ? 'O navegador está com “Dispositivos MIDI” bloqueado para este site. Libere nas permissões do site (ícone de ajustes ao lado do endereço), recarregue a página e tente de novo.'
+              : `A permissão MIDI/SysEx não foi concedida (${reason}). Se o aviso do navegador não apareceu ou foi fechado, libere “Dispositivos MIDI” nas permissões do site e recarregue a página.`,
         })
-        log('error', 'Permissão Web MIDI (sysex: true) negada.')
+        log('error', `Permissão Web MIDI (sysex: true) negada — ${reason} (permissão do site: ${permission}).`)
         return
       }
       onStateChange(() => {
