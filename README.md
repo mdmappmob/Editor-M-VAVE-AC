@@ -40,7 +40,7 @@ O Cube Baby AC é um pedal multiefeitos para violão com 10 controles: **VOLUME,
 ## Recursos
 
 - **Painel fiel ao pedal:** 10 knobs com faixas reais do protocolo, LEDs A/B/C, IR personalizado, Distância (%) ajustável também no topo e IR CAB.
-- **Canvas de efeitos:** nós de Volume, IR Cab, Delay, Reverb, Mod, Anti-FB, Comp e EQ 3 bandas, ligados em série; sliders e toggles sincronizados com o painel. O grafo é uma visualização: a posição dos nós pode ser arrastada, mas a ordem de processamento é fixa (o protocolo não tem reordenação).
+- **Cadeia de efeitos:** nós de Volume, IR Cab, Delay, Reverb, Mod, Anti-FB, Comp e EQ 3 bandas, ligados em série, com sliders e toggles sincronizados com o painel. No desktop é um canvas de nós arrastável (a ordem de processamento é fixa); no celular/tablet vira uma lista de cartões em tamanho real, com rolagem natural da página.
 - **Presets A/B/C:** "Ler do pedal" e "Gravar no pedal" com confirmação e releitura de verificação.
 - **Biblioteca de IRs:** slots 1–8 (IR CAB 0 = sem IR), lista com distância lida do pedal, upload de `.wav` 48 kHz (PCM 16/24/32 ou float 32) com backup automático do slot em WAV, apagar setor + gravar registro + verificação.
 - **Modo simulação completo:** sem pedal, tudo funciona (knobs, nós, toggles, presets, IR) num pedal virtual em memória; banner "Modo simulação — nenhum pedal conectado".
@@ -136,6 +136,34 @@ O relay acima depende de um PC ligado ao pedal; ele serve para quem já tem o PC
 - **Celular Android + cabo USB-C OTG:** o pedal é USB class-compliant e pode ser ligado direto no celular com um adaptador OTG. Abra <https://editor-m-vave-ac.vercel.app> no Chrome atual (HTTPS é obrigatório para Web MIDI), toque em **Conectar via USB-MIDI** e permita o MIDI. Isso depende de o Chrome Android expor dispositivos USB-MIDI conectados via OTG — não foi validado neste projeto; se o Chrome não listar a porta, é preciso um app Android nativo com `android.media.midi` (o projeto comunitário CubeControl tem APK para Android).
 - **iPhone/iPad:** o Safari não tem Web MIDI; só com app nativo.
 - **Sem fio de verdade, sem PC:** o Bluetooth do pedal é só áudio, então não há como falar MIDI com ele sem fio. Seria necessário um adaptador de hardware USB-host ↔ BLE-MIDI (ex.: CME WIDI Uhost) ligado no pedal + um app que fale BLE-MIDI no celular (este editor ainda não fala BLE-MIDI).
+
+## Usando o editor
+
+### Painel superior (amarelo)
+
+- **Knobs:** clique e arraste para cima/baixo (Shift = ajuste fino), use a roda do mouse ou as setas do teclado (PageUp/PageDown, Home/End). Cada knob mostra o valor atual.
+- **A / B / C:** escolhe qual preset você está editando (o seletor físico do pedal não muda pelo protocolo).
+- **IR PERSONALIZADO / DISTÂNCIA / IR CAB:** mostradores; a **Distância** tem um slider também no topo, sincronizado com o campo da lateral (0–100%).
+
+### Lateral esquerda — presets e IRs
+
+- **Preset:** Ler do pedal / Gravar no pedal (pede confirmação; gravar relê e compara). O ponto vermelho indica alterações não gravadas.
+- **IR CAB · slots 1–8:** escolhe o IR do preset (0 = sem IR; 1–8 = slot 1–8). A distância (%) aparece ao lado quando conhecida.
+- **IR personalizado:** nome, origem, distância, arquivo `.wav` (48 kHz, PCM 16/24/32 ou float 32), slot de destino e "Gravar IR". Antes de sobrescrever, o slot atual é lido e guardado como backup (WAV) — se o backup falhar, a gravação é cancelada. Ao gravar, o preset ativo passa a usar o IR (IR CAB = nº do slot, seção IR ligada), é aplicado ao vivo e salvo no pedal. O pedal guarda as primeiras 512 amostras (~10,7 ms) do primeiro canal, sem reamostragem.
+
+### Cadeia de sinal — efeitos
+
+- **No desktop (mouse/trackpad):** canvas de nós; arraste os nós para organizar a visualização (a ordem de processamento é fixa — o protocolo não tem reordenação), use a roda/botões para zoom. As linhas ficam verdes quando o sinal está ativo e apagadas quando a seção está desligada.
+- **No celular/tablet (toque):** a cadeia aparece como uma **lista vertical de cartões** em tamanho real, com os mesmos sliders e chaves — não precisa dar zoom nem arrastar o canvas, e a página rola naturalmente entre os efeitos e as demais seções.
+- Os toggles ligam/desligam **seções do pedal**: IR (IR CAB), Ambiente (TIME · SPACE · MOD) e Tonalidade (ANTI FB · COMP · EQ). O Volume não tem chave de seção ("sempre ativo").
+
+### Lateral direita — conexão, diagnóstico e log
+
+- **Conexão MIDI:** status, ficha do dispositivo, conectar/desconectar, abertura manual de portas e ajuda de permissão.
+- **Relay Wi-Fi:** endereço do WebSocket e botão "Conectar via relay".
+- **Diagnóstico:** "Testar pedal" com a lista de passos ok/falha.
+- **Log SysEx (hex):** tráfego em tempo real, copiar/limpar e envio de bytes brutos (simulação apenas registra).
+- **Segurança:** resumo expansível das garantias do app.
 
 ## Protocolo implementado
 

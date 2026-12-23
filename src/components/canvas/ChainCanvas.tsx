@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   Background,
   BackgroundVariant,
@@ -12,9 +12,11 @@ import {
 import { Lock } from 'lucide-react'
 import { CAPABILITIES } from '../../lib/sysex'
 import type { ModuleId } from '../../lib/params'
+import { useCoarsePointer } from '../../lib/useCoarsePointer'
 import { useActivePreset } from '../../store/editor'
 import { ModuleNode, type ModuleNodeType } from './ModuleNode'
 import { IoNode, type IoNodeType } from './IoNode'
+import { TouchChain } from './TouchChain'
 
 const nodeTypes: NodeTypes = { module: ModuleNode, io: IoNode }
 
@@ -44,24 +46,10 @@ const INITIAL_NODES: (ModuleNodeType | IoNodeType)[] = [
   { id: 'out', type: 'io', position: { x: 0, y: 320 }, data: { label: 'P.A. / Fone', kind: 'output', handlePos: R } },
 ]
 
-/** true em celular/tablet (dedo como ponteiro principal). */
-function useCoarsePointer(): boolean {
-  const query = '(pointer: coarse)'
-  const [coarse, setCoarse] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const onChange = () => setCoarse(media.matches)
-    onChange()
-    media.addEventListener('change', onChange)
-    return () => media.removeEventListener('change', onChange)
-  }, [])
-  return coarse
-}
-
-export function ChainCanvas() {
+/** Desktop (mouse/trackpad): canvas de nós arrastável com zoom. */
+function FlowChain() {
   const [nodes, , onNodesChange] = useNodesState(INITIAL_NODES)
   const { enabled } = useActivePreset()
-  const coarse = useCoarsePointer()
 
   const edges = useMemo<Edge[]>(() => {
     const isOn = (id: string) => id === 'in' || id === 'out' || enabled[id as ModuleId]
@@ -82,14 +70,13 @@ export function ChainCanvas() {
   }, [enabled])
 
   return (
-    <section aria-label="Cadeia de sinal" className="flex h-[400px] flex-col overflow-hidden rounded-2xl border border-border bg-surface/40 sm:h-[480px] lg:h-[728px]">
+    <section aria-label="Cadeia de sinal" className="flex h-[420px] flex-col overflow-hidden rounded-2xl border border-border bg-surface/40 sm:h-[480px] lg:h-[728px]">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold">Cadeia de sinal</h2>
           <p className="text-xs text-muted">
-            {coarse
-              ? 'No toque, arraste para rolar a página: os nós ficam fixos. Sliders, toggles e o painel continuam sincronizados.'
-              : 'Arraste os nós para organizar a visualização. Sliders e toggles sincronizam com o painel; cada toggle liga/desliga uma seção do pedal (IR, Ambiente ou Tonalidade).'}
+            Arraste os nós para organizar a visualização. Sliders e toggles sincronizam com o painel; cada toggle liga/desliga uma seção do
+            pedal (IR, Ambiente ou Tonalidade).
           </p>
         </div>
         {!CAPABILITIES.chainReorder && (
@@ -105,26 +92,26 @@ export function ChainCanvas() {
           edges={edges}
           onNodesChange={onNodesChange}
           nodeTypes={nodeTypes}
-          className={coarse ? 'cube-touch' : undefined}
           forceColorMode="dark"
           fitView
           fitViewOptions={{ padding: 0.12 }}
           minZoom={0.3}
           maxZoom={1.6}
           nodesConnectable={CAPABILITIES.chainReorder}
-          nodesDraggable={!coarse}
-          panOnDrag={!coarse}
-          zoomOnScroll={!coarse}
-          zoomOnPinch={!coarse}
-          zoomOnDoubleClick={false}
-          preventScrolling={!coarse}
           edgesReconnectable={false}
           deleteKeyCode={null}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--color-border)" />
-          {!coarse && <Controls showInteractive={false} />}
+          <Controls showInteractive={false} />
         </ReactFlow>
       </div>
     </section>
   )
+}
+
+export function ChainCanvas() {
+  const coarse = useCoarsePointer()
+  // Em celular/tablet o canvas de nós (feito para mouse) dá lugar a cartões em lista:
+  // os controles ficam no tamanho real e a página rola normalmente.
+  return coarse ? <TouchChain /> : <FlowChain />
 }

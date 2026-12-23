@@ -45,13 +45,6 @@ input[type='range'] {
   cursor: pointer;
 }
 
-/* Em celular/tablet (ChainCanvas marca com .cube-touch) o gesto vertical rola a página
-   em vez de arrastar o canvas — os nós ficam fixos e não prendem o toque. */
-.react-flow.cube-touch .react-flow__pane,
-.react-flow.cube-touch .react-flow__node {
-  touch-action: pan-y;
-}
-
 .react-flow__handle {
   width: 10px;
   height: 10px;
