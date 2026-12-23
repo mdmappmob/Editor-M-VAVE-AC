@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { Send, Trash2 } from 'lucide-react'
+import { Check, Copy, Send, Trash2 } from 'lucide-react'
 import { useEditor, type LogDir } from '../../store/editor'
 
 const DIR_STYLE: Record<LogDir, { tag: string; tone: string }> = {
@@ -20,7 +20,21 @@ export function SysexLog() {
   const clearLog = useEditor((s) => s.clearLog)
   const sendRaw = useEditor((s) => s.sendRaw)
   const [raw, setRaw] = useState('')
+  const [copied, setCopied] = useState(false)
   const listRef = useRef<HTMLOListElement>(null)
+
+  const copyLog = async () => {
+    const text = log
+      .map((entry) => `[${time(entry.ts)}] ${DIR_STYLE[entry.dir].tag} ${entry.text}${entry.hex ? ` | ${entry.hex}` : ''}`)
+      .join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Área de transferência indisponível (ex.: iframe sem permissão): o usuário ainda pode selecionar o texto do log.
+    }
+  }
 
   useEffect(() => {
     const el = listRef.current
@@ -37,9 +51,20 @@ export function SysexLog() {
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex items-center justify-between">
         <h2 className="text-xs font-semibold tracking-wider text-muted">LOG SYSEX (HEX)</h2>
-        <button type="button" onClick={clearLog} aria-label="Limpar log" className="rounded p-1 text-muted hover:text-foreground">
-          <Trash2 className="size-3.5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void copyLog()}
+            aria-label="Copiar log"
+            title={copied ? 'Log copiado' : 'Copiar log'}
+            className="rounded p-1 text-muted hover:text-foreground"
+          >
+            {copied ? <Check className="size-3.5 text-active" /> : <Copy className="size-3.5" />}
+          </button>
+          <button type="button" onClick={clearLog} aria-label="Limpar log" title="Limpar log" className="rounded p-1 text-muted hover:text-foreground">
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
       </div>
       <ol
         ref={listRef}

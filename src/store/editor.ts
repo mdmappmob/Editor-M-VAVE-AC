@@ -2,9 +2,12 @@ import { create } from 'zustand'
 import {
   IR_SLOT_COUNT,
   PARAM_MAP,
+  PRESET_SLOTS,
   SAMPLE_PRESETS,
   SECTION_MAP,
   SECTION_OF_MODULE,
+  SECTIONS,
+  slotToIndex,
   type CustomIrMeta,
   type ModuleId,
   type ParamId,
@@ -12,6 +15,7 @@ import {
   type PresetSlot,
 } from '../lib/params'
 import { bytesToHex, CubeBabyClient, hexToBytes, isSysEx } from '../lib/sysex'
+import { decodePresetSlot } from '../lib/protocol'
 import {
   autoDetect,
   closePorts,
@@ -62,6 +66,12 @@ export interface DeviceSummary {
   irBase: number
 }
 
+export interface DiagnosticStep {
+  label: string
+  ok: boolean
+  detail: string
+}
+
 export interface IrUploadRequest {
   slot: number
   name: string
@@ -81,9 +91,11 @@ interface EditorState {
   irBackups: IrBackup[]
   busy: string | null
   notice: Notice | null
+  diagnostic: DiagnosticStep[] | null
   midi: MidiState
   log: LogEntry[]
 
+  runDiagnostics(): Promise<void>
   selectSlot(slot: PresetSlot): void
   setParam(id: ParamId, value: number): void
   toggleModule(id: ModuleId): void
@@ -109,6 +121,12 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 const resetIrSlots = () => factoryIrSlots(true)
 
+const formatPresetSummary = (preset: Preset) => {
+  const v = preset.params
+  const sections = SECTIONS.map((s) => `${s.label}:${preset.enabled[s.modules[0]] ? 'ON' : 'OFF'}`).join(' ')
+  return `VOL ${v.volume} · IR CAB ${v.irCab} · TIME ${v.time} · SPACE ${v.space} · MOD ${v.mod} · ANTI FB ${v.antiFb} · COMP ${v.comp} · BASS ${v.bass} · MID ${v.mid} · TREB ${v.treb} · ${sections}`
+}
+
 export const useEditor = create<EditorState>()((set, get) => {
   const log = (dir: LogDir, text: string, hex?: string) =>
     set((s) => ({ log: [...s.log.slice(-399), { id: ++logId, ts: Date.now(), dir, text, hex }] }))
@@ -129,7 +147,7 @@ export const useEditor = create<EditorState>()((set, get) => {
 
   const resetToSimulation = () => {
     client = null
-    set({ mode: 'simulation', device: null, irSlots: resetIrSlots() })
+    set({ mode: 'simulation', device: null, irSlots: resetIrSlots(), diagnostic: null })
   }
 
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -209,6 +227,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     irBackups: [],
     busy: null,
     notice: null,
+    diagnostic: null,
     midi: {
       status: 'idle',
       message: 'Desconectado. Editor rodando com o pedal virtual.',
@@ -217,6 +236,51 @@ export const useEditor = create<EditorState>()((set, get) => {
       outputId: null,
     },
     log: [{ id: ++logId, ts: Date.now(), dir: 'info', text: 'Modo simulação iniciado com os presets reais de exemplo.' }],
+
+    runDiagnostics: () =>
+      run('Executando diagnóstico…', async () => {
+        const c = client
+        if (get().mode !== 'device' || !c) throw new Error('Conecte o pedal antes de rodar o diagnóstico.')
+        const steps: DiagnosticStep[] = []
+        const push = (label: string, ok: boolean, detail: string) => {
+          steps.push({ label, ok, detail })
+          set({ diagnostic: [...steps] })
+        }
+        set({ diagnostic: [] })
+        try {
+          const name = await c.identify()
+          push('Identify (0x11)', name.startsWith('SINCO-CubeBaby'), `"${name}"`)
+          const info = await c.readDeviceInfo()
+          push(
+            'Chip e firmware (banco 0, 0x2100)',
+            info.chipId === 0x4fce,
+            `firmware ${info.version} · chip 0x${info.chipId.toString(16).toUpperCase()} · flash 0x${info.flashA.toString(16).toUpperCase()}/0x${info.flashB.toString(16).toUpperCase()} · IR base 0x${info.irBase.toString(16).toUpperCase()}`,
+          )
+          const status = await c.status()
+          push('Status (0x12)', true, bytesToHex(status))
+          const bank = await c.readMemory(5, 0, 48)
+          push('Banco de presets (banco 5, 48 bytes)', true, bytesToHex(bank))
+          for (const slot of PRESET_SLOTS) {
+            const at = slotToIndex(slot) * 16
+            const preset = decodePresetSlot(bank.slice(at, at + 16), slot)
+            push(`Preset ${slot}`, true, formatPresetSummary(preset))
+          }
+          for (let i = 0; i < IR_SLOT_COUNT; i++) {
+            try {
+              const meta = await c.readIrMeta(i)
+              push(`IR slot ${i + 1}`, true, meta.present ? `presente · distância ${meta.distance}%` : 'vazio')
+            } catch (e) {
+              push(`IR slot ${i + 1}`, false, errorText(e))
+            }
+          }
+          log('info', 'Diagnóstico concluído.')
+          set({ notice: { kind: 'success', text: 'Diagnóstico concluído. Se algo falhou, use o botão Copiar no log e envie o texto.' } })
+        } catch (e) {
+          push('Diagnóstico interrompido', false, errorText(e))
+          log('error', `Diagnóstico interrompido: ${errorText(e)}`)
+          set({ notice: { kind: 'error', text: `Diagnóstico interrompido: ${errorText(e)}` } })
+        }
+      }),
 
     selectSlot(slot) {
       set({ activeSlot: slot })

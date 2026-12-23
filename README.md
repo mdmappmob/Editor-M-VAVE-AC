@@ -63,6 +63,7 @@ Reconstruído a partir de engenharia reversa pública do CubeSuite V2.8.10 para 
 | Upload de IR (.wav 48 kHz) + backup automático | ✅ pedal virtual | ✅ apagar setor + gravar `0x808` + verificação; backup antes |
 | Metadados de IR (distância) | ✅ | ✅ lidos do registro no pedal |
 | Handshake, detecção de chip, porta ocupada, desconexão | — | ✅ |
+| Diagnóstico ("Testar pedal": identify, chip, status, presets A/B/C e 8 IRs) + copiar log | — | ✅ |
 | Envio de bytes brutos | registra no log | ✅ envia para a porta |
 
 Os dados iniciais do modo simulado são os **dois presets reais** do AC (Preset 1 → A, Preset 2 → B; C é uma cópia de A, pois não há dados reais para C).
