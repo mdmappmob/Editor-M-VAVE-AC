@@ -76,7 +76,7 @@ Cube Baby AC — relay Wi-Fi local
 
   --port <n>       porta HTTP/WebSocket (padrão 8787; env RELAY_PORT)
   --host <addr>    interface (padrão 0.0.0.0 = rede local; env RELAY_HOST)
-  --midi <texto>   texto para achar a porta MIDI (padrão automático: Cube/USB2.0 Device)
+  --midi <texto>   texto para achar a porta MIDI (padrão automático: Cube / USB2.0 Device / USB-Midi)
   --dist <pasta>   build do app (padrão ../dist)
   --token <txt>    exige ?token=<txt> na conexão WebSocket (env RELAY_TOKEN)
   --list           lista as portas MIDI e sai
@@ -87,7 +87,9 @@ Cube Baby AC — relay Wi-Fi local
 // Backends MIDI
 // ---------------------------------------------------------------------------
 
-const CUBE_PORT_PATTERN = /cube|m-?vave|cuvave|usb2\.0 device|smartlink/i
+// No Windows (WinMM) o pedal aparece como "USB-Midi"; no Linux, "USB2.0 Device MIDI 1".
+// "Microsoft GS Wavetable Synth" é só saída e nunca casaria com um nome de entrada.
+const CUBE_PORT_PATTERN = /cube|m-?vave|cuvave|usb2\.0 device|smartlink|usb[-\s]?midi/i
 
 async function realBackend(selector) {
   const midi = (await import('@julusian/midi')).default

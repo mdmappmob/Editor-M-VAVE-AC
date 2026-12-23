@@ -119,6 +119,8 @@ O pedal não tem MIDI por Bluetooth (o Bluetooth dele é só áudio). Para contr
 
 <img src="docs/screenshot-mobile.png" alt="Editor no celular" width="300" />
 
+No Windows a porta MIDI do pedal aparece como **`USB-Midi`** (no Linux, `USB2.0 Device`); o relay detecta os dois automaticamente. Para ver o que o sistema expõe use `node relay/server.mjs --list`; para forçar um nome, `node relay/server.mjs --midi "USB-Midi"`.
+
 Opções: `node relay/server.mjs --help` (`--port`, `--host`, `--midi "<nome>"`, `--dist`, `--token`), `--list` lista as portas MIDI, `--mock` usa um pedal falso para testes. `RELAY_TOKEN=segredo pnpm run relay` exige `?token=segredo` no endereço do WebSocket.
 
 Observações:
