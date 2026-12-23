@@ -7,6 +7,7 @@ export type MidiStatus =
   | 'blocked'
   | 'busy'
   | 'connected'
+  | 'connected-relay'
   | 'error'
 
 export interface PortInfo {

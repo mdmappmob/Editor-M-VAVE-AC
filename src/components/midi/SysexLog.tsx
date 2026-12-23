@@ -27,8 +27,22 @@ export function SysexLog() {
     const text = log
       .map((entry) => `[${time(entry.ts)}] ${DIR_STYLE[entry.dir].tag} ${entry.text}${entry.hex ? ` | ${entry.hex}` : ''}`)
       .join('\n')
+    const fallbackCopy = () => {
+      // http:// em rede local (relay Wi-Fi) não é contexto seguro: navigator.clipboard não existe.
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(area)
+      return ok
+    }
     try {
-      await navigator.clipboard.writeText(text)
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text)
+      else if (!fallbackCopy()) throw new Error('copy falhou')
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {

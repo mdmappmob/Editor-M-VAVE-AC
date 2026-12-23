@@ -12,6 +12,7 @@ const STATUS_LABEL: Record<MidiStatus, { text: string; tone: string }> = {
   blocked: { text: 'Bloqueado pelo preview', tone: 'text-danger' },
   busy: { text: 'Porta MIDI ocupada', tone: 'text-danger' },
   connected: { text: 'Conectado (USB-MIDI)', tone: 'text-active' },
+  'connected-relay': { text: 'Conectado (relay Wi-Fi)', tone: 'text-active' },
   error: { text: 'Erro de conexão', tone: 'text-danger' },
 }
 
@@ -29,6 +30,7 @@ export function ConnectionCard() {
 
   const status = STATUS_LABEL[midi.status]
   const firefox = isFirefoxBrowser()
+  const isConnected = midi.status === 'connected' || midi.status === 'connected-relay'
   const inputs = midi.ports.filter((p) => p.type === 'input')
   const outputs = midi.ports.filter((p) => p.type === 'output')
   const showPortPicker = midi.ports.length > 0 && mode !== 'device'
@@ -54,7 +56,7 @@ export function ConnectionCard() {
         {midi.message}
       </p>
 
-      {midi.status === 'connected' && device && (
+      {isConnected && device && (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-border bg-background px-3 py-2 text-[11px]">
           <dt className="text-muted">Modelo</dt>
           <dd className="text-right text-foreground">Cube Baby AC</dd>
@@ -67,7 +69,7 @@ export function ConnectionCard() {
         </dl>
       )}
 
-      {isEmbedded() && midi.status !== 'connected' && (
+      {isEmbedded() && !isConnected && (
         <a
           href={window.location.href}
           target="_blank"

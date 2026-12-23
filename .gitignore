@@ -27,3 +27,6 @@ yarn-error.log*
 next-env.d.ts
 # vite
 /dist
+
+# relay (instalar com "cd relay && npm install")
+relay/node_modules

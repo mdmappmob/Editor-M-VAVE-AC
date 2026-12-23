@@ -32,9 +32,11 @@ import {
   queryMidiPermission,
   requestAccess,
   setOutgoingLogger,
+  type MidiIO,
   type MidiStatus,
   type PortInfo,
 } from '../lib/midi'
+import { openRelay, type RelayConnection } from '../lib/relay'
 import { createSimulator, factoryIrSlots } from '../lib/simulator'
 import type { DeviceTransport, IrBackup, IrMeta, IrPayload, IrSlot } from '../lib/types'
 
@@ -106,6 +108,7 @@ interface EditorState {
   writeToDevice(): Promise<void>
   uploadIr(req: IrUploadRequest): Promise<void>
   connect(): Promise<void>
+  connectRelay(url: string): Promise<void>
   openSelectedPorts(): Promise<void>
   selectPorts(inputId: string | null, outputId: string | null): void
   disconnect(): void
@@ -118,8 +121,16 @@ let logId = 0
 const paramTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let realtimeWarned = false
 let client: CubeBabyClient | null = null
+let relayConn: RelayConnection | null = null
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+// crypto.randomUUID só existe em contexto seguro (HTTPS/localhost). O relay Wi-Fi
+// serve o app por http://IP-da-rede-local, então precisamos de um fallback.
+const newId = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 const resetIrSlots = () => factoryIrSlots(true)
 
@@ -148,6 +159,9 @@ export const useEditor = create<EditorState>()((set, get) => {
   const setMidi = (patch: Partial<MidiState>) => set((s) => ({ midi: { ...s.midi, ...patch } }))
 
   const resetToSimulation = () => {
+    const relay = relayConn
+    relayConn = null
+    relay?.close()
     client = null
     set({ mode: 'simulation', device: null, irSlots: resetIrSlots(), diagnostic: null })
   }
@@ -183,8 +197,9 @@ export const useEditor = create<EditorState>()((set, get) => {
   }
 
   // Handshake do CubeSuite: identify (0x11) → device info (banco 0, 0x2100) → confere chip AC.
-  const enterDeviceMode = async () => {
-    const c = new CubeBabyClient(midiIO)
+  // Funciona tanto sobre Web MIDI (USB local) quanto sobre o WebSocket do relay Wi-Fi.
+  const enterDeviceMode = async (io: MidiIO) => {
+    const c = new CubeBabyClient(io)
     const name = await c.identify()
     const info = await c.readDeviceInfo()
     client = c
@@ -356,7 +371,7 @@ export const useEditor = create<EditorState>()((set, get) => {
           throw new Error(`Upload cancelado: não foi possível ler o slot ${req.slot + 1} para backup. ${errorText(e)}`)
         }
         set((s) => ({
-          irBackups: [{ ...backup, id: crypto.randomUUID(), slot: req.slot, takenAt: Date.now() }, ...s.irBackups],
+          irBackups: [{ ...backup, id: newId(), slot: req.slot, takenAt: Date.now() }, ...s.irBackups],
         }))
         log('info', `Backup do slot ${req.slot + 1} ("${backup.name}") guardado.`)
 
@@ -458,7 +473,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       let connected = false
       try {
         await openPorts(inputId, outputId)
-        await enterDeviceMode()
+        await enterDeviceMode(midiIO)
         connected = true
         await readIrSlotsFromDevice(client!)
       } catch (e) {
@@ -472,6 +487,50 @@ export const useEditor = create<EditorState>()((set, get) => {
           setMidi({ status: 'error', message: `Handshake falhou: ${errorText(e)}` })
           log('error', `Handshake falhou: ${errorText(e)}`)
         }
+      } finally {
+        set({ busy: null })
+      }
+      if (connected && !get().dirty[get().activeSlot]) await get().readFromDevice()
+    },
+
+    async connectRelay(url) {
+      if (get().busy) return
+      set({ busy: 'Conectando ao relay Wi-Fi…', notice: null })
+      let connected = false
+      try {
+        if (get().mode === 'device') {
+          closePorts()
+          resetToSimulation()
+        }
+        const conn = await openRelay(url, (bytes) => log('out', `${bytes.length} bytes`, bytesToHex(bytes)))
+        relayConn = conn
+        conn.io.onMessage((data) => log('in', `${data.length} bytes${isSysEx(data) ? ' · SysEx' : ''}`, bytesToHex(data)))
+        conn.onClose(() => {
+          if (relayConn !== conn) return
+          relayConn = null
+          client = null
+          set({ mode: 'simulation', device: null, irSlots: resetIrSlots(), diagnostic: null })
+          setMidi({ status: 'idle', message: 'Relay Wi-Fi desconectado. Voltando ao modo simulação.' })
+          log('error', 'Conexão com o relay Wi-Fi encerrada.')
+        })
+        log('info', `Relay Wi-Fi conectado em ${conn.url} · porta MIDI no PC: ${conn.port}`)
+        await enterDeviceMode(conn.io)
+        setMidi({
+          status: 'connected-relay',
+          message: `Conectado via relay Wi-Fi (${conn.url}) · pedal na porta "${conn.port}" do PC.`,
+        })
+        connected = true
+        await readIrSlotsFromDevice(client!)
+      } catch (e) {
+        if (relayConn) {
+          const r = relayConn
+          relayConn = null
+          r.close()
+        }
+        client = null
+        set({ mode: 'simulation', device: null })
+        setMidi({ status: 'error', message: `Relay Wi-Fi: ${errorText(e)}` })
+        log('error', `Relay Wi-Fi: ${errorText(e)}`)
       } finally {
         set({ busy: null })
       }

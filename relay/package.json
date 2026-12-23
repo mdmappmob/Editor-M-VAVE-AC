@@ -1,0 +1,14 @@
+{
+  "name": "cube-baby-ac-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Relay Wi-Fi local: abre o USB-MIDI do Cube Baby AC no PC e serve o editor + WebSocket para o celular na mesma rede.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@julusian/midi": "^3.9.0",
+    "ws": "^8.23.4"
+  }
+}

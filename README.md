@@ -18,6 +18,7 @@ pnpm install
 pnpm run dev    # http://localhost:3000
 pnpm test       # vetores reais do CubeSuite + cliente contra pedal simulado
 pnpm run build  # typecheck + build de produção
+pnpm run relay  # relay Wi-Fi (precisa de "cd relay && npm install" e do build acima)
 ```
 
 Abra `http://localhost:3000` no **Chrome ou Edge (desktop)**. O Firefox também tem Web MIDI, mas exige um complemento de permissão por site e é mais restritivo com SysEx; se ele não oferecer o aviso de permissão, use Chrome/Edge. Safari e navegadores móveis não suportam Web MIDI.
@@ -38,6 +39,7 @@ Abra `http://localhost:3000` no **Chrome ou Edge (desktop)**. O Firefox também 
    - Alternativa sem pnpm: `npm install` e `npm run dev` (o npm ignora o `pnpm-lock.yaml`).
 4. Abra `http://localhost:3000` no Chrome ou Edge. Se o Windows perguntar sobre o firewall, permita em redes privadas.
 5. Testes do protocolo (não precisam do pedal): `pnpm test`.
+6. **Relay Wi-Fi (celular):** uma vez, `cd relay` e `npm install`; depois, na raiz, `pnpm run build` e `pnpm run relay`. Abra no celular o endereço `http://SEU-IP:8787/?relay=1` que o relay imprime (veja a seção abaixo).
 
 ## Como conectar o pedal
 
@@ -50,6 +52,29 @@ Abra `http://localhost:3000` no **Chrome ou Edge (desktop)**. O Firefox também 
 5. O editor faz o handshake: `identify` (0x11) → informações do dispositivo (banco 0, `0x2100`) → confere o chip `0x4FCE` (Cube Baby AC). O painel direito mostra modelo, firmware, chip e base da área de IR.
 6. Ao conectar, o preset do slot ativo é lido automaticamente (se não houver alterações locais não gravadas). "Ler do pedal" e "Gravar no pedal" leem/gravam sob demanda; "Gravar no pedal" confere por releitura.
 7. **DIAGNÓSTICO → Testar pedal** executa identify, chip, status, os 3 presets e os 8 IRs, e mostra o resultado; o botão de copiar no log exporta o texto em hex para relatar problemas.
+
+## Relay Wi-Fi (celular ou outro aparelho)
+
+O Cube Baby AC não tem MIDI por Bluetooth (o Bluetooth dele é só áudio). Para controlar pelo celular sem cabo no celular, use o relay: o PC fica ligado ao pedal pelo USB, e o celular (ou outro PC/tablet na mesma rede Wi-Fi) usa o app servido pelo próprio relay.
+
+1. No PC com o pedal no USB (e o CubeSuite fechado), instale as dependências do relay uma vez: `cd relay && npm install`.
+2. Compile o app (uma vez por mudança): `pnpm run build`.
+3. Rode `pnpm run relay` (ou `node relay/server.mjs`). Ele mostra algo como:
+   ```
+   MIDI aberto: USB2.0 Device MIDI 1 → USB2.0 Device MIDI 1
+   Neste PC:    http://localhost:8787/?relay=1
+   No celular:  http://192.168.0.10:8787/?relay=1  (mesma rede Wi-Fi)
+   WebSocket:   ws://192.168.0.10:8787/ws
+   ```
+4. No celular (Chrome, Safari, tanto faz — o relay não depende de Web MIDI), abra o endereço `http://SEU-IP:8787/?relay=1` e toque em **Conectar via relay** (a seção “Relay Wi-Fi” já abre com o endereço preenchido).
+5. Pronto: knobs, presets, diagnóstico e IR funcionam pelo relay, com o mesmo protocolo e as mesmas travas de segurança do modo USB.
+
+Opções: `node relay/server.mjs --help` (`--port`, `--host`, `--midi "<nome>"`, `--dist`, `--token`), `--list` lista as portas MIDI, `--mock` usa um pedal falso para testes. `RELAY_TOKEN=segredo pnpm run relay` exige `?token=segredo` no endereço do WebSocket.
+
+Observações:
+- O app precisa ser aberto pelo endereço **http** do relay: páginas HTTPS (ex.: o domínio da Vercel) não podem abrir `ws://` na rede local (bloqueio de conteúdo misto).
+- Vários aparelhos podem ver o mesmo pedal pelo relay, mas as transações do app são serializadas uma por vez.
+- Sem cabo nenhum (nem no PC) não é possível: o pedal só fala USB-MIDI.
 
 ## Protocolo implementado
 
@@ -77,6 +102,7 @@ O app traz uma seção **Segurança** expansível no fim da lateral direita com 
 - **Backup antes de sobrescrever IR:** o slot é lido e guardado antes do apagamento; se a leitura falhar, a gravação é cancelada.
 - **Entrada não confiável:** o `.wav` é validado (RIFF/WAVE, bloco `fmt `/`data`, formato suportado, 48 kHz) e qualquer amostra NaN/Infinity é zerada; o texto do log e dos presets é renderizado como texto (sem `innerHTML`/`eval`). O editor não executa nada vindo do pedal.
 - **Cabeçalhos no deploy (`vercel.json`):** CSP restritiva (`script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Strict-Transport-Security` e `Permissions-Policy` liberando apenas `midi=(self)`.
+- **Relay Wi-Fi é local e opcional:** o `relay/server.mjs` só serve `dist/` (sem travessia de diretório), aceita WebSocket apenas em `/ws`, limita mensagens a 1 MB e pode exigir token (`RELAY_TOKEN`). Ele escuta na rede local (`0.0.0.0`) por padrão — use em rede confiável ou restrinja com `--host 127.0.0.1`. As travas de flash/chip do app continuam valendo no modo relay.
 - **Sem terceiros em tempo de execução:** as fontes são servidas pelo próprio app (`public/fonts/`), então a CSP não precisa liberar nenhum domínio externo. No dev local, o Vite só aceita hosts permitidos (`server.allowedHosts`).
 - Dependências: `pnpm audit` deve ser rodado periodicamente; não há dependências de servidor.
 
@@ -101,5 +127,6 @@ Os dados iniciais do modo simulado são os **dois presets reais** do AC (Preset 
 - Nomes de IR e origem (URL/arquivo) são metadados locais do editor (o registro do pedal não guarda nome); a distância (%) fica gravada no registro de cada IR e só é reenviada ao pedal ao gravar o IR.
 - Presets de fábrica, restauração de banco/IRs, reset de fábrica e atualização de firmware não estão implementados (firmware é intencionalmente deixado de fora).
 - O seletor A/B/C do pedal não muda pelo protocolo; ele só escolhe qual preset o editor está editando.
+- Sem cabo: o pedal não tem MIDI por Bluetooth. Pelo celular, o caminho é o **relay Wi-Fi** (PC ligado ao pedal por USB) — veja a seção acima; USB-C OTG direto no celular depende do navegador/aparelho e não foi validado.
 - Web MIDI não funciona no Safari nem em iOS; no Firefox exige o complemento de permissão por site e pode não oferecer o aviso em algumas configurações — Chrome/Edge é o caminho recomendado.
 - Se o editor estiver aberto dentro do preview do v0 (iframe), o navegador pode bloquear o Web MIDI. Use o botão "Abrir editor em nova aba".
