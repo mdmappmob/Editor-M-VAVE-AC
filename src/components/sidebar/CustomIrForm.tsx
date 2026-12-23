@@ -147,8 +147,8 @@ export function CustomIrForm() {
       </div>
       <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-active" aria-hidden="true" />
-        Antes de sobrescrever, o slot atual é lido e salvo como backup. Se o backup falhar, a gravação é cancelada. Para ouvir, selecione o
-        mesmo número no controle IR CAB.
+        Antes de sobrescrever, o slot atual é lido e salvo como backup. Se o backup falhar, a gravação é cancelada. Ao gravar, o preset
+        ativo passa a usar este IR (IR CAB = nº do slot, seção IR ligada) e é salvo no pedal.
       </p>
 
       <ConfirmDialog
@@ -170,7 +170,8 @@ export function CustomIrForm() {
       >
         O slot {targetSlot + 1} atualmente contém <strong className="text-foreground">{target?.name}</strong>. Um backup automático será
         feito e depois o setor de flash do slot será apagado para gravar{' '}
-        <strong className="text-foreground">{customIr.name}</strong>.
+        <strong className="text-foreground">{customIr.name}</strong>. Em seguida o preset ativo passará a usar{' '}
+        <strong className="text-foreground">IR CAB {targetSlot + 1}</strong> (com a seção IR ligada) e será gravado no pedal.
       </ConfirmDialog>
     </div>
   )

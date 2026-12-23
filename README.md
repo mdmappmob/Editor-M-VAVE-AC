@@ -149,7 +149,7 @@ Reconstruído a partir de engenharia reversa pública do CubeSuite V2.8.10 para 
 - **Ao vivo:** escrita de 1 byte em banco 5, endereço `0x80000000 + slot*16 + offset` (RAM; não persiste até "Gravar no pedal").
 - **Gravar preset:** lê os 48 bytes, substitui o slot, grava os 48 bytes, relê e compara.
 - **Faixas:** VOLUME 0–127, IR CAB 0–8 (0 = sem IR; 1–8 = IRs 1–8), TIME 0–127, SPACE 0–31, MOD 0–15, ANTI FB 0–8, COMP 0–8, BASS/MID/TREB 0–127.
-- **IRs:** 8 setores de 4 KB em banco 0 a partir de `irBase` (`0x69000` no AC). Registro de `0x808` bytes: flag `0`, float32 de distância (`% / 100`) em offset 4, 512 amostras float32 em offset 8; resto do setor apagado (`0xFF`). Gravação: backup → apagar setor (`0x21`) → escrever (`0x22`) → reler e comparar.
+- **IRs:** 8 setores de 4 KB em banco 0 a partir de `irBase` (`0x69000` no AC). Registro de `0x808` bytes: flag `0`, float32 de distância (`% / 100`) em offset 4, 512 amostras float32 em offset 8; resto do setor apagado (`0xFF`). Gravação: backup → apagar setor (`0x21`) → escrever (`0x22`) → reler e comparar → aplicar ao vivo (seção IR ligada + IR CAB = slot + 1) → gravar o preset ativo no banco 5 com esse IR CAB (para o som continuar sendo o novo IR ao trocar de preset ou religar o pedal).
 - **Trava de segurança:** o cliente só apaga/escreve flash dentro da área de IRs (`irBase … irBase + 8×0x1000`); o firmware fica na mesma flash. Chip diferente de `0x4FCE` é recusado.
 
 ## Simulado vs. real

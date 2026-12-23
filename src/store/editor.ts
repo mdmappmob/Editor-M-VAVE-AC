@@ -362,6 +362,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     uploadIr: (req) =>
       run(`Gravando IR no slot ${req.slot + 1}…`, async () => {
         const t = transport()
+        const presetSlot = get().activeSlot
         const target = get().mode === 'device' ? 'pedal' : 'pedal virtual'
         log('info', `Backup do slot ${req.slot + 1} antes de sobrescrever…`)
         let backup: IrPayload
@@ -391,17 +392,47 @@ export const useEditor = create<EditorState>()((set, get) => {
               : slot,
           ),
         }))
-        updatePreset((p) => ({
-          ...p,
-          params: { ...p.params, irCab: req.slot + 1 },
+
+        // O registro do IR já está na flash; agora o preset ativo precisa apontar para ele
+        // (IR CAB = slot + 1) com a seção IR ligada — e ser gravado. Sem isso, ao trocar de
+        // preset/desligar o pedal, o IR CAB volta ao valor antigo e o som não é o novo IR.
+        const current = get().presets[presetSlot]
+        const updated: Preset = {
+          ...current,
+          params: { ...current.params, irCab: req.slot + 1 },
+          enabled: { ...current.enabled, irCab: true },
           customIr: { name: req.name, source: req.source, distance },
-        }))
-        set({
+        }
+
+        // Aplica ao vivo para o som mudar na hora (IR CAB + chave da seção IR).
+        try {
+          await t.setLiveSection(presetSlot, 'ir', true)
+          await t.setLiveParam(presetSlot, 'irCab', req.slot + 1)
+        } catch (e) {
+          log('error', `IR gravado, mas a aplicação ao vivo falhou: ${errorText(e)}`)
+        }
+
+        // Persiste o preset (banco 5) para sobreviver a troca de preset/desligar o pedal.
+        try {
+          await t.writePreset(presetSlot, updated)
+        } catch (e) {
+          set((s) => ({
+            presets: { ...s.presets, [presetSlot]: updated },
+            dirty: { ...s.dirty, [presetSlot]: true },
+          }))
+          throw new Error(
+            `IR gravado e verificado no slot ${req.slot + 1}, mas não foi possível salvar o preset ${presetSlot}: ${errorText(e)} Clique em "Gravar no pedal" manualmente.`,
+          )
+        }
+
+        set((s) => ({
+          presets: { ...s.presets, [presetSlot]: updated },
+          dirty: { ...s.dirty, [presetSlot]: false },
           notice: {
             kind: 'success',
-            text: `IR "${req.name}" gravado e verificado no slot ${req.slot + 1} do ${target}. Backup disponível abaixo.`,
+            text: `IR "${req.name}" gravado e verificado no slot ${req.slot + 1}. Preset ${presetSlot} agora usa IR CAB ${req.slot + 1} (seção IR ligada) e foi gravado no ${target}.`,
           },
-        })
+        }))
       }),
 
     async connect() {
