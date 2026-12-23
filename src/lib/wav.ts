@@ -1,8 +1,11 @@
 import { IR_SAMPLES } from './protocol'
 
 export const REQUIRED_SAMPLE_RATE = 48000
+const MIN_SOURCE_RATE = 8000
+const MAX_SOURCE_RATE = 384000
 
 export interface WavInfo {
+  /** Taxa de amostragem original do arquivo. */
   sampleRate: number
   channels: number
   bitsPerSample: number
@@ -14,17 +17,52 @@ export interface WavInfo {
 
 export interface DecodedWav {
   info: WavInfo
-  /** Primeiras 512 amostras do primeiro canal, em -1..1 (resto preenchido com zeros). */
+  /** 512 amostras do primeiro canal a 48 kHz, em -1..1 (resto preenchido com zeros). */
   samples: Float32Array
   truncated: boolean
+  /** true quando o arquivo não estava a 48 kHz e foi reamostrado. */
+  resampled: boolean
 }
 
 const ascii = (view: DataView, offset: number) =>
   String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3))
 
+function clampSample(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return value > 1 ? 1 : value < -1 ? -1 : value
+}
+
 /**
- * Lê o WAV como o CubeSuite faz: primeiras 512 amostras do primeiro canal,
- * sem reamostragem nem normalização (PCM 16/24/32 bits ou float 32 bits).
+ * Reamostra o primeiro canal para 48 kHz com sinc janelado (Blackman).
+ * O CubeSuite não reamostra; aqui seguimos a abordagem do editor comunitário do AC:
+ * 44,1 kHz vira 48 kHz para o IR soar na velocidade/afinação gravadas.
+ */
+function resampleTo48k(input: Float32Array, sourceRate: number, half: number): Float32Array {
+  const out = new Float32Array(IR_SAMPLES)
+  const ratio = REQUIRED_SAMPLE_RATE / sourceRate
+  const cutoff = Math.min(1, ratio)
+  for (let n = 0; n < IR_SAMPLES; n++) {
+    const t = n / ratio
+    const kMin = Math.max(0, Math.ceil(t - half))
+    const kMax = Math.min(input.length - 1, Math.floor(t + half))
+    let acc = 0
+    for (let k = kMin; k <= kMax; k++) {
+      const d = t - k
+      const x = cutoff * d
+      const sinc = x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)
+      const u = d / half
+      const win = 0.42 + 0.5 * Math.cos(Math.PI * u) + 0.08 * Math.cos(2 * Math.PI * u)
+      acc += input[k] * sinc * cutoff * win
+    }
+    out[n] = clampSample(acc)
+  }
+  return out
+}
+
+/**
+ * Lê o WAV: primeiro canal, PCM 16/24/32 ou float 32. Se a taxa não for 48 kHz
+ * (a maioria dos IRs é 44,1 kHz), reamostra para 48 kHz e então usa as primeiras
+ * 512 amostras. Sem normalização; amostras ficam limitadas a -1..1.
  */
 export function decodeWav(buffer: ArrayBuffer): DecodedWav {
   const view = new DataView(buffer)
@@ -72,10 +110,16 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
 
   const frames = Math.floor(dataSize / blockAlign)
   if (frames === 0) throw new Error('O WAV não tem amostras.')
+  if (!Number.isFinite(sampleRate) || sampleRate < MIN_SOURCE_RATE || sampleRate > MAX_SOURCE_RATE) {
+    throw new Error(`Taxa de amostragem não suportada (${sampleRate} Hz). Use um WAV entre 8 kHz e 384 kHz.`)
+  }
 
-  const samples = new Float32Array(IR_SAMPLES)
-  const count = Math.min(frames, IR_SAMPLES)
-  for (let i = 0; i < count; i++) {
+  const ratio = REQUIRED_SAMPLE_RATE / sampleRate
+  const half = Math.ceil(12 / Math.min(1, ratio))
+  // Quantas amostras de entrada são necessárias para gerar as 512 de saída a 48 kHz (+ margem do filtro).
+  const needed = Math.min(frames, Math.ceil((IR_SAMPLES - 1) / ratio) + half + 2)
+  const input = new Float32Array(needed)
+  for (let i = 0; i < needed; i++) {
     const at = dataOffset + i * blockAlign
     let value: number
     if (format === 3) {
@@ -88,7 +132,15 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
       value = view.getInt32(at, true) / 2147483648
     }
     // WAV float32 pode conter NaN/Infinity; nunca gravar isso no registro do pedal.
-    samples[i] = Number.isFinite(value) ? value : 0
+    input[i] = Number.isFinite(value) ? value : 0
+  }
+
+  let samples: Float32Array
+  if (sampleRate === REQUIRED_SAMPLE_RATE) {
+    samples = new Float32Array(IR_SAMPLES)
+    for (let i = 0; i < input.length; i++) samples[i] = clampSample(input[i])
+  } else {
+    samples = resampleTo48k(input, sampleRate, half)
   }
 
   return {
@@ -98,11 +150,12 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
       bitsPerSample: bits,
       audioFormat: format,
       frames,
-      durationMs: sampleRate > 0 ? Math.round((frames / sampleRate) * 1000) : 0,
+      durationMs: Math.round((frames / sampleRate) * 1000),
       sizeBytes: buffer.byteLength,
     },
     samples,
-    truncated: frames > IR_SAMPLES,
+    truncated: frames > needed,
+    resampled: sampleRate !== REQUIRED_SAMPLE_RATE,
   }
 }
 

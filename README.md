@@ -32,7 +32,7 @@ O Cube Baby AC é um pedal multiefeitos para violão com 10 controles: **VOLUME,
 - mostra o painel do pedal com knobs de verdade (arrastar, roda do mouse ou teclado);
 - mostra a cadeia de efeitos como nós conectados, com cada nó expondo os mesmos valores do painel;
 - lê e grava os presets A/B/C;
-- grava IRs personalizados (`.wav` 48 kHz) nos 8 slots, sempre com backup do slot antes;
+- grava IRs personalizados (`.wav` em qualquer taxa comum; 44,1 kHz é reamostrado para 48 kHz) nos 8 slots, sempre com backup do slot antes;
 - edita ao vivo (o som muda na hora, mas só persiste ao gravar o preset);
 - funciona em **modo simulação** (sem pedal) com dois presets reais de exemplo capturados do AC;
 - fala **USB-MIDI real** no Chrome/Edge do desktop e pode ser usado pelo **celular via relay Wi-Fi** num PC ligado ao pedal.
@@ -42,7 +42,7 @@ O Cube Baby AC é um pedal multiefeitos para violão com 10 controles: **VOLUME,
 - **Painel fiel ao pedal:** 10 knobs com faixas reais do protocolo, LEDs A/B/C, IR personalizado, Distância (%) ajustável também no topo e IR CAB.
 - **Cadeia de efeitos:** nós de Volume, IR Cab, Delay, Reverb, Mod, Anti-FB, Comp e EQ 3 bandas, ligados em série, com sliders e toggles sincronizados com o painel. No desktop é um canvas de nós arrastável (a ordem de processamento é fixa); no celular/tablet vira uma lista de cartões em tamanho real, com rolagem natural da página.
 - **Presets A/B/C:** "Ler do pedal" e "Gravar no pedal" com confirmação e releitura de verificação.
-- **Biblioteca de IRs:** slots 1–8 (IR CAB 0 = sem IR), lista com distância lida do pedal, upload de `.wav` 48 kHz (PCM 16/24/32 ou float 32) com backup automático do slot em WAV, apagar setor + gravar registro + verificação.
+- **Biblioteca de IRs:** slots 1–8 (IR CAB 0 = sem IR), lista com distância lida do pedal, upload de `.wav` (PCM 16/24/32 ou float 32, qualquer taxa de 8 a 384 kHz; taxas diferentes de 48 kHz são reamostradas com sinc janelado) com backup automático do slot em WAV, apagar setor + gravar registro + verificação.
 - **Modo simulação completo:** sem pedal, tudo funciona (knobs, nós, toggles, presets, IR) num pedal virtual em memória; banner "Modo simulação — nenhum pedal conectado".
 - **Diagnóstico:** botão "Testar pedal" executa identify, leitura do chip/firmware, status, os 3 presets e os 8 IRs, mostrando cada passo com ok/falha.
 - **Log SysEx em hex:** tudo que entra e sai em tempo real, com botões de copiar e limpar; campo de envio manual de bytes (com travas de segurança).
@@ -149,7 +149,7 @@ O relay acima depende de um PC ligado ao pedal; ele serve para quem já tem o PC
 
 - **Preset:** Ler do pedal / Gravar no pedal (pede confirmação; gravar relê e compara). O ponto vermelho indica alterações não gravadas.
 - **IR CAB · slots 1–8:** escolhe o IR do preset (0 = sem IR; 1–8 = slot 1–8). A distância (%) aparece ao lado quando conhecida.
-- **IR personalizado:** nome, origem, distância, arquivo `.wav` (48 kHz, PCM 16/24/32 ou float 32), slot de destino e "Gravar IR". Antes de sobrescrever, o slot atual é lido e guardado como backup (WAV) — se o backup falhar, a gravação é cancelada. Ao gravar, o preset ativo passa a usar o IR (IR CAB = nº do slot, seção IR ligada), é aplicado ao vivo e salvo no pedal. O pedal guarda as primeiras 512 amostras (~10,7 ms) do primeiro canal, sem reamostragem.
+- **IR personalizado:** nome, origem, distância, arquivo `.wav` (PCM 16/24/32 ou float 32; 44,1 kHz, 48 kHz, 96 kHz… — taxas diferentes de 48 kHz são reamostradas para 48 kHz e o app avisa no preview), slot de destino e "Gravar IR". Antes de sobrescrever, o slot atual é lido e guardado como backup (WAV) — se o backup falhar, a gravação é cancelada. Ao gravar, o preset ativo passa a usar o IR (IR CAB = nº do slot, seção IR ligada), é aplicado ao vivo e salvo no pedal. O pedal guarda as primeiras 512 amostras a 48 kHz (~10,7 ms) do primeiro canal.
 
 ### Cadeia de sinal — efeitos
 
@@ -186,7 +186,7 @@ Reconstruído a partir de engenharia reversa pública do CubeSuite V2.8.10 para 
 |---|---|---|
 | Knobs, sliders, toggles de seção, troca A/B/C | Pedal virtual em memória | Edição ao vivo via SysEx (`0x22` em `0x80000000+…`) |
 | Ler / Gravar preset | Pedal virtual | `0x23` / `0x22` + releitura de verificação |
-| Upload de IR (.wav 48 kHz) + backup automático | Pedal virtual | Apagar setor + gravar `0x808` + verificação; backup antes |
+| Upload de IR (.wav, qualquer taxa → 48 kHz) + backup automático | Pedal virtual | Apagar setor + gravar `0x808` + verificação; backup antes |
 | Metadados de IR (distância) | Sim | Lidos do registro no pedal |
 | Handshake, detecção de chip, porta ocupada, desconexão | — | Sim |
 | Diagnóstico ("Testar pedal") + copiar log | — | Sim |
@@ -201,7 +201,7 @@ O app traz uma seção **Segurança** expansível no fim da lateral direita com 
 - **Sem servidor:** o app é 100% estático e roda no navegador. Nenhum preset, IR ou log sai da máquina; não há telemetria, contas ou banco de dados.
 - **Web MIDI só com permissão explícita:** o acesso a MIDI/SysEx só é pedido quando você clica em "Conectar via USB-MIDI", e o app abre apenas as portas MIDI que você escolher.
 - **Trava de hardware:** o cliente só apaga/escreve flash dentro da área de IRs; chip diferente do AC é recusado; backup antes de sobrescrever IR. O envio manual de bytes recusa apagar setor (`0x21`) e escrever na flash fora da área de IRs.
-- **Entrada não confiável:** o `.wav` é validado (RIFF/WAVE, bloco `fmt `/`data`, formato suportado, 48 kHz) e amostras NaN/Infinity são zeradas; texto do pedal é sempre renderizado como texto (sem `innerHTML`/`eval`).
+- **Entrada não confiável:** o `.wav` é validado (RIFF/WAVE, bloco `fmt `/`data`, formato suportado, taxa entre 8 e 384 kHz), amostras NaN/Infinity são zeradas e o resultado é limitado a -1..1; texto do pedal é sempre renderizado como texto (sem `innerHTML`/`eval`).
 - **Relay Wi-Fi é local e opcional:** o `relay/server.mjs` só serve `dist/` (sem travessia de diretório), aceita WebSocket apenas em `/ws`, limita mensagens a 1 MB e pode exigir token (`RELAY_TOKEN`). Ele escuta na rede local (`0.0.0.0`) por padrão — use em rede confiável ou restrinja com `--host 127.0.0.1`. As travas de flash/chip do app continuam valendo no modo relay.
 - **Sem terceiros em tempo de execução:** as fontes são servidas pelo próprio app (`public/fonts/`), então a CSP não precisa liberar domínio externo.
 - **Cabeçalhos no deploy (`vercel.json`):** CSP (`default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Strict-Transport-Security` e `Permissions-Policy` liberando apenas `midi=(self)`.

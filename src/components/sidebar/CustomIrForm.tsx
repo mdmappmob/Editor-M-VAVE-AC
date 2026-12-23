@@ -1,7 +1,7 @@
 import { useId, useState, type ChangeEvent } from 'react'
 import { FileAudio, ShieldCheck } from 'lucide-react'
 import { DEFAULT_DISTANCE, DISTANCE_RANGE, IR_SLOT_COUNT } from '../../lib/params'
-import { decodeWav, REQUIRED_SAMPLE_RATE, type WavInfo } from '../../lib/wav'
+import { decodeWav, type WavInfo } from '../../lib/wav'
 import { useActivePreset, useEditor } from '../../store/editor'
 import { ConfirmDialog } from '../ConfirmDialog'
 
@@ -10,10 +10,13 @@ interface PickedFile {
   samples: Float32Array
   info: WavInfo
   truncated: boolean
+  resampled: boolean
 }
 
 const fieldClass =
   'w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-sm text-foreground outline-none focus:border-pedal'
+
+const formatRate = (rate: number) => (rate % 1000 === 0 ? String(rate / 1000) : (rate / 1000).toFixed(1).replace('.', ','))
 
 export function CustomIrForm() {
   const uid = useId()
@@ -38,11 +41,13 @@ export function CustomIrForm() {
     if (!file) return
     try {
       const decoded = decodeWav(await file.arrayBuffer())
-      if (decoded.info.sampleRate !== REQUIRED_SAMPLE_RATE) {
-        setFileError(`Taxa de amostragem ${decoded.info.sampleRate} Hz. O Cube Baby AC exige 48 kHz — converta o arquivo antes.`)
-        return
-      }
-      setPicked({ fileName: file.name, samples: decoded.samples, info: decoded.info, truncated: decoded.truncated })
+      setPicked({
+        fileName: file.name,
+        samples: decoded.samples,
+        info: decoded.info,
+        truncated: decoded.truncated,
+        resampled: decoded.resampled,
+      })
       setCustomIr({
         source: file.name,
         ...(customIr.name.trim() ? {} : { name: file.name.replace(/\.wav$/i, '') }),
@@ -106,16 +111,22 @@ export function CustomIrForm() {
           <span className="text-foreground">
             {picked.fileName}
             <span className="block font-mono text-[11px] text-muted">
-              {picked.info.sampleRate / 1000} kHz · {picked.info.bitsPerSample} bit · {picked.info.channels} ch · {picked.info.durationMs} ms
+              {formatRate(picked.info.sampleRate)} kHz · {picked.info.bitsPerSample} bit · {picked.info.channels} ch ·{' '}
+              {picked.info.durationMs} ms
             </span>
+            {picked.resampled && (
+              <span className="mt-1 block text-[11px] text-active">
+                Taxa original {formatRate(picked.info.sampleRate)} kHz → reamostrado para 48 kHz
+              </span>
+            )}
             {picked.truncated && (
               <span className="mt-1 block text-[11px] text-pedal">
-                O pedal guarda só 512 amostras (~10,7 ms); serão usadas as primeiras 512 do arquivo.
+                O pedal guarda só 512 amostras (~10,7 ms); serão usadas as primeiras 512 amostras (já a 48 kHz).
               </span>
             )}
           </span>
         ) : (
-          <span>Selecionar .wav (48 kHz · PCM 16/24/32 ou float 32)</span>
+          <span>Selecionar .wav (PCM 16/24/32 ou float 32 · qualquer taxa vira 48 kHz)</span>
         )}
         <input id={`${uid}-file`} type="file" accept=".wav,audio/wav,audio/x-wav" className="sr-only" onChange={(e) => void onFile(e)} />
       </label>
