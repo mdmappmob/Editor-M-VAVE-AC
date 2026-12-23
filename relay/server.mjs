@@ -116,9 +116,13 @@ async function realBackend(selector) {
       if (inIndex < 0 || outIndex < 0) {
         input.closePort?.()
         output.closePort?.()
+        const visible = [...new Set([...inNames, ...outNames])]
+        const detail =
+          visible.length > 0
+            ? ` Portas MIDI visíveis para o sistema: ${visible.map((n) => `"${n}"`).join(', ')} — rode com --midi "<parte do nome>".`
+            : ' O Windows não está expondo nenhuma porta MIDI para o Node: confira o cabo USB, se o pedal está ligado e se o CubeSuite.exe está fechado; depois rode --list.'
         throw new Error(
-          `Nenhuma porta MIDI ${selector ? `com "${selector}"` : 'do Cube Baby AC'} encontrada. ` +
-            `Feche o CubeSuite.exe, confira o cabo USB e use --midi "<nome>" (veja --list).`,
+          `Nenhuma porta MIDI ${selector ? `com "${selector}"` : 'do Cube Baby AC'} encontrada.${detail}`,
         )
       }
       input.ignoreTypes(false, true, true) // não ignorar SysEx; ignorar timing/active sensing
