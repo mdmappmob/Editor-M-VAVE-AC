@@ -65,6 +65,8 @@ pnpm run build    # typecheck + build de produção (dist/)
 pnpm run relay    # relay Wi-Fi (precisa de "cd relay && npm install" e do build acima)
 ```
 
+Os mesmos scripts funcionam com `npm run <script>` (ex.: `npm run relay`, `npm run build`, `npm run dev`) — útil no Windows quando o `pnpm` não é reconhecido no PowerShell.
+
 Abra `http://localhost:3000` no Chrome ou Edge.
 
 ## Instalação no Windows
@@ -80,6 +82,7 @@ Abra `http://localhost:3000` no Chrome ou Edge.
    ```
 
    - Se o PowerShell bloquear o `pnpm.ps1` ("a execução de scripts foi desabilitada neste sistema"), use `pnpm.cmd install` e `pnpm.cmd run dev`, ou rode uma vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+   - Se aparecer **"pnpm não é reconhecido"**: feche e reabra o PowerShell depois do `npm install -g pnpm` (para recarregar o PATH) ou simplesmente troque por `npm`: `npm install`, `npm run dev`, `npm run build`, `npm run relay`.
    - Alternativa sem pnpm: `npm install` e `npm run dev`.
 4. Abra `http://localhost:3000` no Chrome ou Edge. Se o Windows perguntar sobre o firewall, permita em redes privadas.
 5. Testes do protocolo (não precisam do pedal): `pnpm test`.
