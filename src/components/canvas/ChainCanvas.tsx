@@ -67,7 +67,7 @@ export function ChainCanvas() {
   }, [enabled])
 
   return (
-    <section aria-label="Cadeia de sinal" className="flex min-h-[560px] flex-col overflow-hidden rounded-2xl border border-border bg-surface/40">
+    <section aria-label="Cadeia de sinal" className="flex min-h-[728px] flex-col overflow-hidden rounded-2xl border border-border bg-surface/40">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold">Cadeia de sinal</h2>

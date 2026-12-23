@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { ExternalLink, TriangleAlert, Usb } from 'lucide-react'
-import { isEmbedded, type MidiStatus } from '../../lib/midi'
+import { isEmbedded, isFirefoxBrowser, type MidiStatus } from '../../lib/midi'
 import { useEditor } from '../../store/editor'
 
 const STATUS_LABEL: Record<MidiStatus, { text: string; tone: string }> = {
@@ -28,6 +28,7 @@ export function ConnectionCard() {
   const openSelectedPorts = useEditor((s) => s.openSelectedPorts)
 
   const status = STATUS_LABEL[midi.status]
+  const firefox = isFirefoxBrowser()
   const inputs = midi.ports.filter((p) => p.type === 'input')
   const outputs = midi.ports.filter((p) => p.type === 'output')
   const showPortPicker = midi.ports.length > 0 && mode !== 'device'
@@ -80,19 +81,37 @@ export function ConnectionCard() {
 
       {midi.status === 'denied' && (
         <div role="alert" className="flex flex-col gap-2 rounded-lg border border-danger/50 px-3 py-2.5 text-xs leading-relaxed text-danger">
-          <p className="font-semibold">Como liberar o MIDI neste site:</p>
-          <ol className="flex list-decimal flex-col gap-1 pl-4 text-foreground/90">
-            <li>Clique no ícone de ajustes (ou no cadeado) à esquerda do endereço.</li>
-            <li>
-              Abra “Permissões do site” (ou “Configurações do site”) → <strong>Dispositivos MIDI</strong> → <strong>Permitir</strong>.
-            </li>
-            <li>Recarregue a página e clique em “Conectar via USB-MIDI”; escolha “Permitir” no aviso do navegador.</li>
-          </ol>
-          <p className="text-muted">
-            Atalho: digite <span className="font-mono text-foreground/90">chrome://settings/content/midi</span> (ou{' '}
-            <span className="font-mono text-foreground/90">edge://settings/content/midi</span>) na barra de endereços e remova o bloqueio
-            deste site.
-          </p>
+          <p className="font-semibold">{firefox ? 'Como liberar o MIDI no Firefox:' : 'Como liberar o MIDI neste site:'}</p>
+          {firefox ? (
+            <ol className="flex list-decimal flex-col gap-1 pl-4 text-foreground/90">
+              <li>
+                Clique em “Conectar via USB-MIDI”: o Firefox mostra um aviso no alto da janela pedindo para instalar o{' '}
+                <strong>complemento de permissão do site</strong> — aceite.
+              </li>
+              <li>
+                Se o aviso não aparecer: abra <span className="font-mono">about:addons</span> → Extensões, remova o complemento de
+                permissão deste site (se existir), recarregue a página e tente de novo.
+              </li>
+              <li>
+                O Firefox é mais restritivo com MIDI/SysEx; se continuar sem aviso, use <strong>Chrome ou Edge</strong>.
+              </li>
+            </ol>
+          ) : (
+            <>
+              <ol className="flex list-decimal flex-col gap-1 pl-4 text-foreground/90">
+                <li>Clique no ícone de ajustes (ou no cadeado) à esquerda do endereço.</li>
+                <li>
+                  Abra “Permissões do site” (ou “Configurações do site”) → <strong>Dispositivos MIDI</strong> → <strong>Permitir</strong>.
+                </li>
+                <li>Recarregue a página e clique em “Conectar via USB-MIDI”; escolha “Permitir” no aviso do navegador.</li>
+              </ol>
+              <p className="text-muted">
+                Atalho: digite <span className="font-mono text-foreground/90">chrome://settings/content/midi</span> (ou{' '}
+                <span className="font-mono text-foreground/90">edge://settings/content/midi</span>) na barra de endereços e remova o
+                bloqueio deste site.
+              </p>
+            </>
+          )}
           <button
             type="button"
             onClick={() => window.location.reload()}

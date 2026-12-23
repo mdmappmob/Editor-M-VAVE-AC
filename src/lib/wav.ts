@@ -77,16 +77,18 @@ export function decodeWav(buffer: ArrayBuffer): DecodedWav {
   const count = Math.min(frames, IR_SAMPLES)
   for (let i = 0; i < count; i++) {
     const at = dataOffset + i * blockAlign
+    let value: number
     if (format === 3) {
-      samples[i] = view.getFloat32(at, true)
+      value = view.getFloat32(at, true)
     } else if (bits === 16) {
-      samples[i] = view.getInt16(at, true) / 32767
+      value = view.getInt16(at, true) / 32767
     } else if (bits === 24) {
-      const value = view.getUint8(at) | (view.getUint8(at + 1) << 8) | (view.getInt8(at + 2) << 16)
-      samples[i] = value / 8388608
+      value = (view.getUint8(at) | (view.getUint8(at + 1) << 8) | (view.getInt8(at + 2) << 16)) / 8388608
     } else {
-      samples[i] = view.getInt32(at, true) / 2147483648
+      value = view.getInt32(at, true) / 2147483648
     }
+    // WAV float32 pode conter NaN/Infinity; nunca gravar isso no registro do pedal.
+    samples[i] = Number.isFinite(value) ? value : 0
   }
 
   return {

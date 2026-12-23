@@ -15,10 +15,11 @@ import {
   type PresetSlot,
 } from '../lib/params'
 import { bytesToHex, CubeBabyClient, hexToBytes, isSysEx } from '../lib/sysex'
-import { decodePresetSlot } from '../lib/protocol'
+import { assertSafeRawMessage, decodePresetSlot } from '../lib/protocol'
 import {
   autoDetect,
   closePorts,
+  isFirefoxBrowser,
   isMidiBlockedByPolicy,
   isPolicyError,
   isWebMidiSupported,
@@ -392,7 +393,10 @@ export const useEditor = create<EditorState>()((set, get) => {
       const blockedMessage =
         'Web MIDI bloqueado pelo iframe do preview do v0. Abra o editor em uma nova aba (botão abaixo) e clique em "Conectar via USB-MIDI" por lá.'
       if (!isWebMidiSupported()) {
-        setMidi({ status: 'unsupported', message: 'Este navegador não suporta Web MIDI. Use Chrome ou Edge no desktop.' })
+        setMidi({
+          status: 'unsupported',
+          message: 'Este navegador não oferece Web MIDI (ou a página não está em HTTPS/localhost). Use Chrome ou Edge no desktop.',
+        })
         return
       }
       if (isMidiBlockedByPolicy()) {
@@ -411,10 +415,12 @@ export const useEditor = create<EditorState>()((set, get) => {
         }
         const reason = e instanceof DOMException ? `${e.name}: ${e.message}` : errorText(e)
         const permission = await queryMidiPermission()
+        const firefox = isFirefoxBrowser()
         setMidi({
           status: 'denied',
-          message:
-            permission === 'denied'
+          message: firefox
+            ? 'O Firefox só libera MIDI/SysEx com um complemento de permissão do site: ao clicar em "Conectar via USB-MIDI" deve aparecer um aviso no alto do navegador para permitir. Se o aviso não apareceu, veja as instruções abaixo (ou use Chrome/Edge).'
+            : permission === 'denied'
               ? 'O navegador está com “Dispositivos MIDI” bloqueado para este site. Libere nas permissões do site (ícone de ajustes ao lado do endereço), recarregue a página e tente de novo.'
               : `A permissão MIDI/SysEx não foi concedida (${reason}). Se o aviso do navegador não apareceu ou foi fechado, libere “Dispositivos MIDI” nas permissões do site e recarregue a página.`,
         })
@@ -494,6 +500,7 @@ export const useEditor = create<EditorState>()((set, get) => {
           log('sim', 'Não enviado (simulação)', bytesToHex(bytes))
           return
         }
+        assertSafeRawMessage(bytes, get().device?.irBase ?? null)
         midiIO.send(bytes)
       } catch (e) {
         log('error', errorText(e))

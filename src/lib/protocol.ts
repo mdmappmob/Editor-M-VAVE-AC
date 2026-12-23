@@ -358,3 +358,34 @@ export function parseIrHeader(head: ArrayLike<number>): { present: boolean; dist
 export function isIrRecordPresent(record: Uint8Array): boolean {
   return parseIrHeader(record).present
 }
+
+/**
+ * Trava para o envio manual de bytes ("Enviar bytes brutos"): nunca permite apagar setor
+ * de flash nem escrever na flash (banco 0) fora da área de IRs — o firmware fica na mesma
+ * flash do pedal. Mensagens que não são do protocolo Cube Baby passam direto.
+ */
+export function assertSafeRawMessage(bytes: ArrayLike<number>, irBase: number | null): void {
+  if (!isSysEx(bytes)) return
+  let frame: Frame
+  try {
+    frame = parseFrame(Uint8Array.from(bytes))
+  } catch {
+    return
+  }
+  if (frame.cmd === CMD.ERASE) {
+    throw new Error('Envio bloqueado: apagar setor de flash (comando 0x21) não é permitido pelo envio manual.')
+  }
+  if (frame.cmd === CMD.WRITE && frame.data.length >= 8 && frame.data[0] === FLASH_BANK) {
+    const addr = readU32LE(frame.data, 1)
+    const length = readU24LE(frame.data, 5)
+    const inIrArea =
+      irBase !== null &&
+      addr >= irBase &&
+      addr + length <= irBase + IR_SLOT_COUNT * IR_SLOT_SIZE &&
+      length >= 1 &&
+      length <= IR_SLOT_SIZE
+    if (!inIrArea) {
+      throw new Error('Envio bloqueado: escrita na flash fora da área de IRs pode danificar o firmware do pedal.')
+    }
+  }
+}

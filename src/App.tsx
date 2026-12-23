@@ -13,7 +13,6 @@ export function App() {
       <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
         <div className="flex items-baseline gap-2">
           <h1 className="text-base font-bold tracking-tight">Cube Baby AC Editor</h1>
-          <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">protótipo</span>
         </div>
         <p className="hidden text-xs text-muted md:block">USB-MIDI · Web MIDI API + SysEx</p>
       </header>

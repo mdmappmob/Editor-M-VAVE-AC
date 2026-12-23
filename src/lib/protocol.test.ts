@@ -124,6 +124,28 @@ describe('registro de IR', () => {
   })
 })
 
+describe('trava do envio manual de bytes', () => {
+  const IR_BASE = 0x69000
+
+  it('bloqueia apagar setor de flash', () => {
+    expect(() => proto.assertSafeRawMessage(proto.buildEraseFrame(0, IR_BASE), IR_BASE)).toThrow(/bloqueado/i)
+  })
+
+  it('bloqueia escrita na flash fora da área de IRs e quando a base é desconhecida', () => {
+    expect(() => proto.assertSafeRawMessage(proto.buildWriteFrame(0, 0x1000, [1, 2, 3]), IR_BASE)).toThrow(/bloqueado/i)
+    const inside = proto.buildWriteFrame(0, IR_BASE, [1, 2, 3])
+    expect(() => proto.assertSafeRawMessage(inside, null)).toThrow(/bloqueado/i)
+    expect(() => proto.assertSafeRawMessage(inside, IR_BASE)).not.toThrow()
+  })
+
+  it('permite escrita de preset e mensagens que não são do protocolo', () => {
+    const preset = proto.buildWriteFrame(5, 0, new Uint8Array(16))
+    expect(() => proto.assertSafeRawMessage(preset, IR_BASE)).not.toThrow()
+    expect(() => proto.assertSafeRawMessage([0xf0, 0x7e, 0xf7], IR_BASE)).not.toThrow()
+    expect(() => proto.assertSafeRawMessage([0xb0, 0x07, 0x64], IR_BASE)).not.toThrow()
+  })
+})
+
 describe('ensure test preset type export', () => {
   it('SAMPLE_PRESETS.A is a Preset', () => {
     const p: Preset = SAMPLE_PRESETS.A
