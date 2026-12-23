@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-background: #0f1012;
+  --color-surface: #17191c;
+  --color-surface-2: #1f2226;
+  --color-border: #2b2f34;
+  --color-foreground: #ece9e2;
+  --color-muted: #8b9097;
+  --color-pedal: #f3c21b;
+  --color-pedal-ink: #16140f;
+  --color-active: #3ddc84;
+  --color-danger: #f0605a;
+
+  --font-sans: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--color-border);
+  --xy-controls-button-background-color: var(--color-surface-2);
+  --xy-controls-button-background-color-hover: var(--color-border);
+  --xy-controls-button-color: var(--color-foreground);
+  --xy-controls-button-border-color: var(--color-border);
+  --xy-attribution-background-color: transparent;
+}
+
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  background: var(--color-surface-2);
+  border: 2px solid var(--color-muted);
+}
+
+.pedal-texture {
+  background-color: var(--color-pedal);
+  background-image: radial-gradient(rgb(0 0 0 / 0.06) 1px, transparent 1px);
+  background-size: 4px 4px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.65);
+}

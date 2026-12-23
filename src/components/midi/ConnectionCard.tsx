@@ -1,0 +1,115 @@
+import { useId } from 'react'
+import { TriangleAlert, Usb } from 'lucide-react'
+import type { MidiStatus } from '../../lib/midi'
+import { useEditor } from '../../store/editor'
+
+const STATUS_LABEL: Record<MidiStatus, { text: string; tone: string }> = {
+  idle: { text: 'Desconectado', tone: 'text-muted' },
+  unsupported: { text: 'Web MIDI indisponível', tone: 'text-danger' },
+  requesting: { text: 'Solicitando acesso…', tone: 'text-pedal' },
+  denied: { text: 'Permissão negada', tone: 'text-danger' },
+  'no-device': { text: 'Pedal não encontrado', tone: 'text-pedal' },
+  busy: { text: 'Porta MIDI ocupada', tone: 'text-danger' },
+  connected: { text: 'Conectado (USB-MIDI)', tone: 'text-active' },
+  error: { text: 'Erro de conexão', tone: 'text-danger' },
+}
+
+const selectClass = 'w-full rounded-lg border border-border bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:border-pedal'
+
+export function ConnectionCard() {
+  const uid = useId()
+  const midi = useEditor((s) => s.midi)
+  const mode = useEditor((s) => s.mode)
+  const connect = useEditor((s) => s.connect)
+  const disconnect = useEditor((s) => s.disconnect)
+  const selectPorts = useEditor((s) => s.selectPorts)
+  const openSelectedPorts = useEditor((s) => s.openSelectedPorts)
+
+  const status = STATUS_LABEL[midi.status]
+  const inputs = midi.ports.filter((p) => p.type === 'input')
+  const outputs = midi.ports.filter((p) => p.type === 'output')
+  const showPortPicker = midi.ports.length > 0 && mode !== 'device'
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="note" className="flex items-start gap-2 rounded-xl border border-pedal/40 bg-pedal/10 px-3 py-2.5 text-xs leading-relaxed text-pedal">
+        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>
+          <strong className="font-semibold">Feche o CubeSuite.exe antes de conectar.</strong> A porta USB-MIDI só pode ser aberta por um
+          programa de cada vez.
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold tracking-wider text-muted">CONEXÃO MIDI</h2>
+        <span className={`flex items-center gap-1.5 text-xs font-semibold ${status.tone}`}>
+          <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+          {status.text}
+        </span>
+      </div>
+      <p role="status" className="text-xs leading-relaxed text-muted">
+        {midi.message}
+      </p>
+
+      {midi.status === 'busy' && (
+        <p role="alert" className="rounded-lg border border-danger/50 px-3 py-2 text-xs leading-relaxed text-danger">
+          Outro programa (provavelmente o CubeSuite.exe) está usando a porta. Feche-o, aguarde alguns segundos e clique em
+          “Tentar novamente”.
+        </p>
+      )}
+
+      {showPortPicker && (
+        <div className="flex flex-col gap-2">
+          <label className="flex flex-col gap-1 text-[11px] text-muted" htmlFor={`${uid}-in`}>
+            Entrada
+            <select id={`${uid}-in`} className={selectClass} value={midi.inputId ?? ''} onChange={(e) => selectPorts(e.target.value || null, midi.outputId)}>
+              <option value="">Selecione…</option>
+              {inputs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[11px] text-muted" htmlFor={`${uid}-out`}>
+            Saída
+            <select id={`${uid}-out`} className={selectClass} value={midi.outputId ?? ''} onChange={(e) => selectPorts(midi.inputId, e.target.value || null)}>
+              <option value="">Selecione…</option>
+              {outputs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {mode === 'device' ? (
+        <button type="button" onClick={disconnect} className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-surface-2">
+          Desconectar
+        </button>
+      ) : showPortPicker ? (
+        <button
+          type="button"
+          disabled={!midi.inputId || !midi.outputId}
+          onClick={() => void openSelectedPorts()}
+          className="flex items-center justify-center gap-2 rounded-lg bg-active px-3 py-2 text-sm font-semibold text-background hover:brightness-110 disabled:opacity-40"
+        >
+          <Usb className="size-4" aria-hidden="true" />
+          {midi.status === 'busy' ? 'Tentar novamente' : 'Abrir portas'}
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={midi.status === 'requesting'}
+          onClick={() => void connect()}
+          className="flex items-center justify-center gap-2 rounded-lg bg-active px-3 py-2 text-sm font-semibold text-background hover:brightness-110 disabled:opacity-50"
+        >
+          <Usb className="size-4" aria-hidden="true" />
+          Conectar via USB-MIDI
+        </button>
+      )}
+    </div>
+  )
+}
