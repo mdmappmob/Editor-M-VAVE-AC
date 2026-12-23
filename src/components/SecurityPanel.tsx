@@ -22,6 +22,10 @@ const ITEMS = [
     text: 'O .wav é validado (RIFF/WAVE, bloco fmt/data, 48 kHz, PCM 16/24/32 ou float 32) e amostras NaN/Infinity viram zero. O texto vindo do pedal é sempre exibido como texto, sem HTML nem scripts.',
   },
   {
+    title: 'Metadados de IR ficam só neste navegador',
+    text: 'Nome e origem de cada IR são guardados no armazenamento local do navegador (nada sai da máquina); o pedal não armazena nomes. O Exportar/Importar JSON troca apenas esses metadados, sem amostras de áudio.',
+  },
+  {
     title: 'Relay Wi-Fi é opcional e local',
     text: 'O relay roda no seu PC, dentro da sua rede, só para levar MIDI entre o pedal e o navegador do celular. Use em rede confiável, prefira --host 127.0.0.1 ou defina RELAY_TOKEN, e lembre que páginas HTTPS não falam com ws:// local (conteúdo misto).',
   },

@@ -37,6 +37,7 @@ import {
   type MidiStatus,
   type PortInfo,
 } from '../lib/midi'
+import { loadIrLibrary, parseIrLibrary, saveIrLibrary, serializeIrLibrary, type IrLibrary } from '../lib/irLibrary'
 import { openRelay, type RelayConnection } from '../lib/relay'
 import { createSimulator, factoryIrSlots } from '../lib/simulator'
 import type { DeviceTransport, IrBackup, IrMeta, IrPayload, IrSlot } from '../lib/types'
@@ -107,6 +108,10 @@ interface EditorState {
   setCustomIr(meta: Partial<CustomIrMeta>): void
   /** Ajusta a distância (%) de um IR específico (slot 0–7) e regrava no registro do slot. */
   setIrDistance(slotIndex: number, distance: number): void
+  /** JSON com nome/origem de cada slot (só metadados, sem áudio). */
+  exportIrLibraryJson(): string
+  /** Importa/mescla um JSON da biblioteca de metadados e aplica aos slots atuais. */
+  importIrLibrary(text: string): Promise<void>
   readFromDevice(): Promise<void>
   writeToDevice(): Promise<void>
   uploadIr(req: IrUploadRequest): Promise<void>
@@ -136,7 +141,18 @@ const newId = () =>
     ? crypto.randomUUID()
     : `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
+/** Nome/origem de cada slot ficam neste navegador (localStorage); o pedal não guarda nomes. */
+let irLibrary: IrLibrary = loadIrLibrary()
+
 const resetIrSlots = () => factoryIrSlots(true)
+
+/** Aplica a biblioteca local (nome/origem) sobre uma lista de slots, casando pelo índice. */
+const applyLibrary = (slots: IrSlot[]): IrSlot[] =>
+  slots.map((slot) => {
+    const entry = irLibrary[slot.index]
+    if (!entry?.name) return slot
+    return { ...slot, name: entry.name, custom: true, customName: entry.name, source: entry.source }
+  })
 
 const formatPresetSummary = (preset: Preset) => {
   const v = preset.params
@@ -167,7 +183,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     relayConn = null
     relay?.close()
     client = null
-    set({ mode: 'simulation', device: null, irSlots: resetIrSlots(), diagnostic: null })
+    set({ mode: 'simulation', device: null, irSlots: applyLibrary(resetIrSlots()), diagnostic: null })
   }
 
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -242,7 +258,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       }
       slots.push({ index: i, name: 'não lido', custom: false, known: false, distance: null })
     }
-    set({ irSlots: slots })
+    set({ irSlots: applyLibrary(slots) })
   }
 
   return {
@@ -251,7 +267,7 @@ export const useEditor = create<EditorState>()((set, get) => {
     activeSlot: 'A',
     presets: structuredClone(SAMPLE_PRESETS),
     dirty: { A: false, B: false, C: false },
-    irSlots: resetIrSlots(),
+    irSlots: applyLibrary(resetIrSlots()),
     irBackups: [],
     busy: null,
     notice: null,
@@ -340,6 +356,30 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     setCustomIr(meta) {
       updatePreset((p) => ({ ...p, customIr: { ...p.customIr, ...meta } }))
+    },
+
+    exportIrLibraryJson: () => serializeIrLibrary(irLibrary),
+
+    async importIrLibrary(text) {
+      let parsed: ReturnType<typeof parseIrLibrary>
+      try {
+        parsed = parseIrLibrary(text)
+      } catch (e) {
+        log('error', `Importar metadados: ${errorText(e)}`)
+        throw e
+      }
+      const count = Object.keys(parsed.library).length
+      irLibrary = { ...irLibrary, ...parsed.library }
+      saveIrLibrary(irLibrary)
+      set((s) => ({ irSlots: applyLibrary(s.irSlots) }))
+      const skipped = parsed.rejected > 0 ? ` (${parsed.rejected} entrada(s) inválida(s) ignorada(s))` : ''
+      log('info', `Biblioteca de metadados importada: ${count} IR(s)${skipped}.`)
+      set({
+        notice: {
+          kind: 'success',
+          text: `Metadados importados: nome e origem de ${count} IR(s) aplicados aos slots${skipped}.`,
+        },
+      })
     },
 
     setIrDistance(slotIndex, distance) {
@@ -438,6 +478,9 @@ export const useEditor = create<EditorState>()((set, get) => {
           // O IR já foi gravado e verificado; a leitura extra é só para exibir a distância.
         }
         const distance = meta?.distance ?? req.distance
+        // Guarda nome/origem na biblioteca local deste navegador (o pedal não armazena nomes).
+        irLibrary = { ...irLibrary, [req.slot]: { name: req.name, source: req.source } }
+        saveIrLibrary(irLibrary)
         set((s) => ({
           irSlots: s.irSlots.map((slot) =>
             slot.index === req.slot

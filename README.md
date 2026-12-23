@@ -42,7 +42,7 @@ O Cube Baby AC é um pedal multiefeitos para violão com 10 controles: **VOLUME,
 - **Painel fiel ao pedal:** 10 knobs com faixas reais do protocolo, LEDs A/B/C, IR personalizado, Distância (%) ajustável também no topo e IR CAB.
 - **Cadeia de efeitos:** nós de Volume, IR Cab, Delay, Reverb, Mod, Anti-FB, Comp e EQ 3 bandas, ligados em série, com sliders e toggles sincronizados com o painel. No desktop é um canvas de nós arrastável (a ordem de processamento é fixa); no celular/tablet vira uma lista de cartões em tamanho real, com rolagem natural da página.
 - **Presets A/B/C:** "Ler do pedal" e "Gravar no pedal" com confirmação e releitura de verificação.
-- **Biblioteca de IRs:** slots 1–8 (IR CAB 0 = sem IR), lista com a distância de cada IR lida do pedal, upload de `.wav` (PCM 16/24/32 ou float 32, qualquer taxa de 8 a 384 kHz; taxas diferentes de 48 kHz são reamostradas com sinc janelado) com backup automático do slot em WAV, apagar setor + gravar registro + verificação.
+- **Biblioteca de IRs:** slots 1–8 (IR CAB 0 = sem IR), lista com nome/origem/distância de cada IR, upload de `.wav` (PCM 16/24/32 ou float 32, qualquer taxa de 8 a 384 kHz; taxas diferentes de 48 kHz são reamostradas com sinc janelado) com backup automático do slot em WAV, apagar setor + gravar registro + verificação. Nome e origem ficam guardados por slot neste navegador e podem ser exportados/importados em JSON (só metadados).
 - **Modo simulação completo:** sem pedal, tudo funciona (knobs, nós, toggles, presets, IR) num pedal virtual em memória; banner "Modo simulação — nenhum pedal conectado".
 - **Diagnóstico:** botão "Testar pedal" executa identify, leitura do chip/firmware, status, os 3 presets e os 8 IRs, mostrando cada passo com ok/falha.
 - **Log SysEx em hex:** tudo que entra e sai em tempo real, com botões de copiar e limpar; campo de envio manual de bytes (com travas de segurança).
@@ -60,7 +60,7 @@ O Cube Baby AC é um pedal multiefeitos para violão com 10 controles: **VOLUME,
 ```bash
 pnpm install
 pnpm run dev      # http://localhost:3000
-pnpm test         # 35 testes: vetores reais do CubeSuite + cliente contra pedal simulado
+pnpm test         # 40 testes: vetores reais do CubeSuite + cliente contra pedal simulado
 pnpm run build    # typecheck + build de produção (dist/)
 pnpm run relay    # relay Wi-Fi (precisa de "cd relay && npm install" e do build acima)
 ```
@@ -85,7 +85,7 @@ Abra `http://localhost:3000` no Chrome ou Edge.
    - Se aparecer **"pnpm não é reconhecido"**: feche e reabra o PowerShell depois do `npm install -g pnpm` (para recarregar o PATH) ou simplesmente troque por `npm`: `npm install`, `npm run dev`, `npm run build`, `npm run relay`.
    - Alternativa sem pnpm: `npm install` e `npm run dev`.
 4. Abra `http://localhost:3000` no Chrome ou Edge. Se o Windows perguntar sobre o firewall, permita em redes privadas.
-5. Testes do protocolo (não precisam do pedal): `pnpm test` (35 testes).
+5. Testes do protocolo (não precisam do pedal): `pnpm test` (40 testes).
 6. **Relay Wi-Fi (celular):** uma vez, `cd relay` e `npm install`; depois, na raiz, `pnpm run build` e `pnpm run relay`. Abra no celular o endereço impresso (veja [Relay Wi-Fi](#relay-wifi-celular-ou-outro-aparelho)).
 
 ## Como conectar o pedal (USB)
@@ -149,6 +149,7 @@ O relay acima depende de um PC ligado ao pedal; ele serve para quem já tem o PC
 
 - **Preset:** Ler do pedal / Gravar no pedal (pede confirmação; gravar relê e compara). O ponto vermelho indica alterações não gravadas.
 - **IR CAB · slots 1–8:** escolhe o IR do preset (0 = sem IR; 1–8 = slot 1–8). A distância (%) aparece ao lado quando conhecida.
+- **Metadados dos IRs:** botões **Exportar JSON** / **Importar JSON** ao lado da lista de slots. O JSON contém apenas `{ slot, name, source }` de cada IR (nunca o áudio); a importação mescla (o mesmo slot do arquivo sobrescreve o local) e ignora entradas inválidas. Nome e origem de cada slot ficam salvos no `localStorage` deste navegador e são reaplicados sempre que os slots são lidos do pedal.
 - **IR personalizado (upload):** nome, origem e distância são o rascunho do **novo IR** para o slot escolhido em "Slot de destino" — trocar o slot recarrega esses campos com os metadados daquele slot. Arquivo `.wav` (PCM 16/24/32 ou float 32; 44,1 kHz, 48 kHz, 96 kHz… — taxas diferentes de 48 kHz são reamostradas para 48 kHz e o app avisa no preview), slot de destino e "Gravar IR". Antes de sobrescrever, o slot atual é lido e guardado como backup (WAV) — se o backup falhar, a gravação é cancelada. Ao gravar, o preset ativo passa a usar o IR (IR CAB = nº do slot, seção IR ligada), é aplicado ao vivo e salvo no pedal. O pedal guarda as primeiras 512 amostras a 48 kHz (~10,7 ms) do primeiro canal.
 
 ### Cadeia de sinal — efeitos
@@ -202,6 +203,7 @@ O app traz uma seção **Segurança** expansível no fim da lateral direita com 
 - **Web MIDI só com permissão explícita:** o acesso a MIDI/SysEx só é pedido quando você clica em "Conectar via USB-MIDI", e o app abre apenas as portas MIDI que você escolher.
 - **Trava de hardware:** o cliente só apaga/escreve flash dentro da área de IRs; chip diferente do AC é recusado; backup antes de sobrescrever IR. O envio manual de bytes recusa apagar setor (`0x21`) e escrever na flash fora da área de IRs.
 - **Entrada não confiável:** o `.wav` é validado (RIFF/WAVE, bloco `fmt `/`data`, formato suportado, taxa entre 8 e 384 kHz), amostras NaN/Infinity são zeradas e o resultado é limitado a -1..1; texto do pedal é sempre renderizado como texto (sem `innerHTML`/`eval`).
+- **Metadados de IR no navegador:** nome e origem de cada slot ficam no `localStorage` apenas deste navegador (nada é enviado). O JSON de exportar/importar contém só `slot`, `name` e `source` — nenhuma amostra de áudio.
 - **Relay Wi-Fi é local e opcional:** o `relay/server.mjs` só serve `dist/` (sem travessia de diretório), aceita WebSocket apenas em `/ws`, limita mensagens a 1 MB e pode exigir token (`RELAY_TOKEN`). Ele escuta na rede local (`0.0.0.0`) por padrão — use em rede confiável ou restrinja com `--host 127.0.0.1`. As travas de flash/chip do app continuam valendo no modo relay.
 - **Sem terceiros em tempo de execução:** as fontes são servidas pelo próprio app (`public/fonts/`), então a CSP não precisa liberar domínio externo.
 - **Cabeçalhos no deploy (`vercel.json`):** CSP (`default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Strict-Transport-Security` e `Permissions-Policy` liberando apenas `midi=(self)`.
@@ -212,7 +214,7 @@ O app traz uma seção **Segurança** expansível no fim da lateral direita com 
 pnpm test
 ```
 
-35 testes em Vitest: quadros reais capturados entre o CubeSuite e o AC (identify, status, leitura da flash, escrita ao vivo), codificação/decodificação de presets e registro de IR, reamostragem de WAV para 48 kHz (44,1 kHz e 96 kHz), trava do envio manual de bytes e o cliente completo contra um pedal AC simulado (handshake, ler/gravar preset com releitura, escrita ao vivo, upload de IR com erase + verificação, distância por IR regravada sem alterar as amostras dos outros slots, recusa de chip errado). Para testar sem pedal físico, rode também `node relay/server.mjs --mock` e abra `http://localhost:8787/?relay=1`.
+40 testes em Vitest: quadros reais capturados entre o CubeSuite e o AC (identify, status, leitura da flash, escrita ao vivo), codificação/decodificação de presets e registro de IR, reamostragem de WAV para 48 kHz (44,1 kHz e 96 kHz), biblioteca de metadados de IR em JSON (serializar/parsear, entradas inválidas, limites de tamanho, sem áudio), trava do envio manual de bytes e o cliente completo contra um pedal AC simulado (handshake, ler/gravar preset com releitura, escrita ao vivo, upload de IR com erase + verificação, distância por IR regravada sem alterar as amostras dos outros slots, recusa de chip errado). Para testar sem pedal físico, rode também `node relay/server.mjs --mock` e abra `http://localhost:8787/?relay=1`.
 
 ## Publicação
 
@@ -224,7 +226,7 @@ pnpm test
 
 - Validado contra os quadros capturados do CubeSuite (testes) e contra um pedal AC simulado/MIDI mock; a gravação em hardware real foi exercitada pelo autor em testes manuais — faça "Ler do pedal" antes de gravar.
 - O protocolo não oferece reordenação da cadeia (`CAPABILITIES.chainReorder = false`); só a posição visual dos nós pode ser arrastada. O canvas segue a ordem do painel, não uma ordem de processamento confirmada.
-- Nomes de IR e origem (URL/arquivo) são metadados locais do editor, guardados **por slot** durante a sessão (o registro do pedal não guarda nome; depois de reconectar ao pedal os slots aparecem como "IR gravado"); a distância (%) fica no registro de cada IR e é editável por slot: ao soltar o slider, o editor regrava só esse campo no setor do slot (com releitura de verificação e restauração do registro original em caso de falha).
+- Nomes de IR e origem (URL/arquivo) são metadados locais do editor: o registro do pedal não guarda nome. Eles ficam guardados **por slot no `localStorage` deste navegador** (reaplicados ao ler os slots do pedal) e podem ir para outro navegador/aparelho via **Exportar/Importar JSON**; sem isso, em outro navegador os slots aparecem como "IR gravado". A distância (%) fica no registro de cada IR e é editável por slot: ao soltar o slider, o editor regrava só esse campo no setor do slot (com releitura de verificação e restauração do registro original em caso de falha).
 - Presets de fábrica, restauração de banco/IRs, reset de fábrica e atualização de firmware não estão implementados (firmware é intencionalmente deixado de fora).
 - O seletor A/B/C do pedal não muda pelo protocolo; ele só escolhe qual preset o editor está editando.
 - Sem cabo: o pedal não tem MIDI por Bluetooth. Pelo celular, o caminho é o **relay Wi-Fi** (PC ligado ao pedal por USB); USB-C OTG direto no celular depende do navegador/aparelho e não foi validado.
