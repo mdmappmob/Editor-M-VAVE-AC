@@ -12,6 +12,23 @@ npm test         # vetores reais do CubeSuite + cliente contra pedal simulado
 
 Abra `http://localhost:3000` no **Chrome ou Edge (desktop)** — são os navegadores com Web MIDI + SysEx.
 
+## Instalação no Windows
+
+1. Instale o **Node.js 24 LTS** (ou 22 LTS recente) de <https://nodejs.org> — vem com o `npm`.
+2. Extraia o ZIP em uma pasta, por exemplo `D:\Músico\cube-baby-ac-editor`. Confirme que o `package.json` está **diretamente** dentro dela.
+3. Abra o PowerShell nessa pasta (Shift + clique direito → "Abrir janela do PowerShell aqui") e rode:
+
+   ```powershell
+   npm install -g pnpm
+   pnpm install
+   pnpm run dev
+   ```
+
+   - Se o PowerShell bloquear o `pnpm.ps1` ("a execução de scripts foi desabilitada neste sistema"), use `pnpm.cmd install` e `pnpm.cmd run dev`, ou rode uma vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+   - Alternativa sem pnpm: `npm install` e `npm run dev` (o npm ignora o `pnpm-lock.yaml`).
+4. Abra `http://localhost:3000` no Chrome ou Edge. Se o Windows perguntar sobre o firewall, permita em redes privadas.
+5. Testes do protocolo (não precisam do pedal): `pnpm test`.
+
 ## Como conectar o pedal
 
 1. **Feche o CubeSuite.exe.** A porta USB-MIDI só pode ser aberta por um programa por vez; se estiver ocupado, o editor mostra "Porta MIDI ocupada".
