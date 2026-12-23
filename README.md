@@ -62,6 +62,8 @@ Reconstruído a partir de engenharia reversa pública do CubeSuite V2.8.10 para 
 
 ## Segurança
 
+O app traz uma seção **Segurança** expansível no fim da lateral direita com o resumo destas garantias.
+
 - **Sem servidor:** o app é 100% estático e roda no navegador. Nenhum preset, IR ou log sai da máquina; não há telemetria, contas ou banco de dados.
 - **Web MIDI só com permissão explícita:** o acesso a MIDI/SysEx só é pedido quando você clica em "Conectar via USB-MIDI", e o app abre apenas as portas MIDI que você escolher.
 - **Trava de hardware:** além do bloqueio da área de IRs no cliente, o envio manual de bytes ("Enviar bytes brutos") recusa comandos que apagariam setor de flash (`0x21`) ou escreveriam na flash fora da área de IRs; modelos com chip diferente do AC são recusados antes de qualquer leitura/gravação.

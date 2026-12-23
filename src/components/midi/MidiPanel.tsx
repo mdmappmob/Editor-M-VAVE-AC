@@ -1,6 +1,7 @@
 import { ConnectionCard } from './ConnectionCard'
 import { DiagnosticPanel } from './DiagnosticPanel'
 import { SysexLog } from './SysexLog'
+import { SecurityPanel } from '../SecurityPanel'
 
 export function MidiPanel() {
   return (
@@ -8,6 +9,7 @@ export function MidiPanel() {
       <ConnectionCard />
       <DiagnosticPanel />
       <SysexLog />
+      <SecurityPanel />
     </aside>
   )
 }
