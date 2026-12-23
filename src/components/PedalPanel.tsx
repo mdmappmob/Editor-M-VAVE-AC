@@ -1,13 +1,17 @@
-import { PARAMS, PRESET_SLOTS } from '../lib/params'
+import { useId } from 'react'
+import { DEFAULT_DISTANCE, DISTANCE_RANGE, PARAMS, PRESET_SLOTS } from '../lib/params'
 import { useActivePreset, useEditor } from '../store/editor'
 import { Knob } from './Knob'
 
 export function PedalPanel() {
+  const distanceId = useId()
   const preset = useActivePreset()
   const activeSlot = useEditor((s) => s.activeSlot)
   const mode = useEditor((s) => s.mode)
   const setParam = useEditor((s) => s.setParam)
   const selectSlot = useEditor((s) => s.selectSlot)
+  const setCustomIr = useEditor((s) => s.setCustomIr)
+  const distance = preset.customIr.distance ?? DEFAULT_DISTANCE
 
   return (
     <section aria-label="Painel do pedal Cube Baby AC" className="pedal-texture rounded-2xl p-4 text-pedal-ink shadow-[inset_0_-6px_0_rgb(0_0_0/0.18)] md:p-6">
@@ -51,7 +55,26 @@ export function PedalPanel() {
 
       <div className="mt-5 flex flex-wrap gap-3 border-t border-pedal-ink/20 pt-4">
         <Lcd label="IR PERSONALIZADO" value={preset.customIr.name || '— nenhum —'} />
-        <Lcd label="DISTÂNCIA" value={preset.customIr.distance != null ? `${preset.customIr.distance}%` : '—'} />
+        <div className="flex items-center gap-2">
+          <label htmlFor={distanceId} className="text-[11px] font-bold tracking-wider">
+            DISTÂNCIA
+          </label>
+          <input
+            id={distanceId}
+            type="range"
+            min={DISTANCE_RANGE.min}
+            max={DISTANCE_RANGE.max}
+            value={distance}
+            onChange={(e) => setCustomIr({ distance: Number(e.target.value) })}
+            aria-label="Distância do IR personalizado (%)"
+            aria-valuetext={`${distance}%`}
+            title="Distância do IR personalizado (0–100%). Sincronizada com o campo na lateral."
+            className="h-1.5 w-28 cursor-pointer accent-pedal-ink md:w-40"
+          />
+          <span className="min-w-11 rounded bg-pedal-ink px-2 py-1 text-center font-mono text-xs text-pedal tabular-nums">
+            {preset.customIr.distance != null ? `${preset.customIr.distance}%` : '—'}
+          </span>
+        </div>
         <Lcd label="IR CAB" value={preset.params.irCab === 0 ? 'NENHUM' : `SLOT ${preset.params.irCab}`} />
       </div>
     </section>
