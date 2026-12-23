@@ -2,7 +2,14 @@
 
 Editor visual para o pedal **M-VAVE Cube Baby AC** (violão): réplica do painel amarelo com os 10 knobs reais, canvas de nós (React Flow) e comunicação USB-MIDI via Web MIDI API + SysEx do Cube Baby AC.
 
-Repositório: <https://github.com/mdmappmob/Editor-M-VAVE-AC>
+- Produção: <https://editor-m-vave-ac.vercel.app>
+- Repositório: <https://github.com/mdmappmob/Editor-M-VAVE-AC>
+
+## Publicação
+
+O projeto está ligado ao GitHub `mdmappmob/Editor-M-VAVE-AC` e ao projeto Vercel `editor-m-vave-ac` (equipe `mdmappmob-3070s-projects`): cada push na branch `main` gera um deploy de produção. O framework é detectado como Vite (`pnpm install` + `pnpm run build`, saída em `dist/`). Os cabeçalhos de segurança vêm de `vercel.json`.
+
+Para publicar manualmente pela CLI: `vercel --prod --yes`.
 
 ## Como rodar
 
