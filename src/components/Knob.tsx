@@ -90,7 +90,7 @@ export function Knob({ label, value, min, max, onChange }: KnobProps) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
-        className="size-14 cursor-ns-resize touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-pedal-ink focus-visible:ring-offset-2 focus-visible:ring-offset-pedal md:size-16"
+        className="size-14 cursor-pointer touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-pedal-ink focus-visible:ring-offset-2 focus-visible:ring-offset-pedal md:size-16"
       >
         <svg viewBox="0 0 100 100" className="size-full" aria-hidden="true">
           <path d={arcPath(46, START, START + SWEEP)} fill="none" stroke="var(--color-pedal-ink)" strokeOpacity="0.2" strokeWidth="6" strokeLinecap="round" />

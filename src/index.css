@@ -40,6 +40,11 @@ body {
   --xy-attribution-background-color: transparent;
 }
 
+/* Controles de valor (sliders de parâmetros, distância etc.) usam a mãozinha. */
+input[type='range'] {
+  cursor: pointer;
+}
+
 .react-flow__handle {
   width: 10px;
   height: 10px;

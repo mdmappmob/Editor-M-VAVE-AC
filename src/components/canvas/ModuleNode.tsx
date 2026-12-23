@@ -43,7 +43,7 @@ export function ModuleNode({ data }: NodeProps<ModuleNodeType>) {
             aria-label={`Seção ${section.label} (${mod.title}) ${enabled ? 'ligada' : 'desligada'}`}
             title={`Liga/desliga a seção ${section.label} do pedal: ${section.note}`}
             onClick={() => toggleModule(data.moduleId)}
-            className={`nodrag relative h-5 w-9 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-pedal ${enabled ? 'bg-active' : 'bg-border'}`}
+            className={`nodrag relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-pedal ${enabled ? 'bg-active' : 'bg-border'}`}
           >
             <span
               className={`absolute top-0.5 size-4 rounded-full bg-background transition-transform ${enabled ? 'translate-x-4.5' : 'translate-x-0.5'}`}
