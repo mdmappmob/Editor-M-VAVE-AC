@@ -212,6 +212,32 @@ describe('CubeBabyClient contra um pedal AC simulado', () => {
     expect(wav.samples[1]).toBeCloseTo(-0.25, 5)
   })
 
+  it('muda só a distância de um IR específico, preservando as amostras e os outros slots', async () => {
+    const pedal = new FakePedal()
+    const client = clientFor(pedal)
+    await client.readDeviceInfo()
+    const samples = new Float32Array(proto.IR_SAMPLES)
+    samples[0] = 0.5
+    samples[1] = -0.25
+    await client.uploadCustomIR(2, { name: 'A', distance: 50, samples })
+    await client.uploadCustomIR(4, { name: 'B', distance: 30, samples })
+
+    await client.writeIrDistance(2, 85)
+
+    const slot2 = pedal.flash.slice(2 * proto.IR_SLOT_SIZE, 2 * proto.IR_SLOT_SIZE + proto.IR_RECORD_SIZE)
+    expect(proto.parseIrHeader(slot2)).toEqual({ present: true, distance: 85 })
+    const parsed = proto.parseIrRecord(slot2)
+    expect(parsed.samples[0]).toBeCloseTo(0.5, 6)
+    expect(parsed.samples[1]).toBeCloseTo(-0.25, 6)
+
+    // Distância é por IR: os outros slots não mudam.
+    expect(await client.readIrMeta(2)).toEqual({ present: true, distance: 85 })
+    expect(await client.readIrMeta(4)).toEqual({ present: true, distance: 30 })
+    expect(await client.readIrMeta(0)).toEqual({ present: false, distance: null })
+
+    await expect(client.writeIrDistance(0, 40)).rejects.toThrow(/vazio/)
+  })
+
   it('slot vazio: backup é null e metadados dizem ausente', async () => {
     const pedal = new FakePedal()
     const client = clientFor(pedal)

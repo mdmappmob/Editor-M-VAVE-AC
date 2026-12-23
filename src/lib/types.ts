@@ -6,6 +6,9 @@ export interface IrSlot {
   name: string
   custom: boolean
   known: boolean
+  /** Se o slot tem um registro de IR gravado (lido do cabeçalho na flash). */
+  present?: boolean
+  /** Distância (%) deste IR — cada slot tem a sua, gravada no próprio registro. */
   distance?: number | null
   sampleRate?: number
   sizeBytes?: number
@@ -48,6 +51,8 @@ export interface DeviceTransport {
   readCustomIR(slot: number): Promise<IrPayload>
   uploadCustomIR(slot: number, req: IrWriteRequest): Promise<void>
   readIrMeta(slot: number): Promise<IrMeta>
+  /** Regrava só o float32 de distância no registro do IR do slot (amostras preservadas). */
+  writeIrDistance(slot: number, distance: number): Promise<void>
   setLiveParam(slot: PresetSlot, param: ParamId, value: number): Promise<void>
   setLiveSection(slot: PresetSlot, section: SectionId, enabled: boolean): Promise<void>
 }

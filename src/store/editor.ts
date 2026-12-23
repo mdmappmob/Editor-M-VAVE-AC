@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import {
+  DISTANCE_RANGE,
   IR_SLOT_COUNT,
   PARAM_MAP,
   PRESET_SLOTS,
@@ -104,6 +105,8 @@ interface EditorState {
   setParam(id: ParamId, value: number): void
   toggleModule(id: ModuleId): void
   setCustomIr(meta: Partial<CustomIrMeta>): void
+  /** Ajusta a distância (%) de um IR específico (slot 0–7) e regrava no registro do slot. */
+  setIrDistance(slotIndex: number, distance: number): void
   readFromDevice(): Promise<void>
   writeToDevice(): Promise<void>
   uploadIr(req: IrUploadRequest): Promise<void>
@@ -119,6 +122,7 @@ interface EditorState {
 
 let logId = 0
 const paramTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const distanceTimers = new Map<number, ReturnType<typeof setTimeout>>()
 let realtimeWarned = false
 let client: CubeBabyClient | null = null
 let relayConn: RelayConnection | null = null
@@ -222,7 +226,14 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (reached) {
         try {
           const meta = await c.readIrMeta(i)
-          slots.push({ index: i, name: meta.present ? 'IR gravado' : 'vazio', custom: false, known: true, distance: meta.distance })
+          slots.push({
+            index: i,
+            name: meta.present ? 'IR gravado' : 'vazio',
+            custom: false,
+            known: true,
+            present: meta.present,
+            distance: meta.distance,
+          })
           continue
         } catch (e) {
           reached = false
@@ -331,6 +342,39 @@ export const useEditor = create<EditorState>()((set, get) => {
       updatePreset((p) => ({ ...p, customIr: { ...p.customIr, ...meta } }))
     },
 
+    setIrDistance(slotIndex, distance) {
+      const value = Math.min(DISTANCE_RANGE.max, Math.max(DISTANCE_RANGE.min, Math.round(distance)))
+      const slot = get().irSlots[slotIndex]
+      if (!slot || slot.distance === value) return
+      set((s) => ({ irSlots: s.irSlots.map((ir) => (ir.index === slotIndex ? { ...ir, distance: value } : ir)) }))
+      // Mantém o espelho em customIr.distance quando o preset ativo aponta para esse slot.
+      set((s) => {
+        const active = s.presets[s.activeSlot]
+        if (active.params.irCab !== slotIndex + 1) return {}
+        return {
+          presets: { ...s.presets, [s.activeSlot]: { ...active, customIr: { ...active.customIr, distance: value } } },
+        }
+      })
+
+      // Debounce: arrastar o slider não regrava a flash a cada pixel.
+      clearTimeout(distanceTimers.get(slotIndex))
+      distanceTimers.set(
+        slotIndex,
+        setTimeout(() => {
+          const t = transport()
+          const device = get().mode === 'device'
+          t.writeIrDistance(slotIndex, value)
+            .then(() => {
+              log('info', `Distância do IR do slot ${slotIndex + 1} = ${value}% gravada no ${device ? 'pedal' : 'pedal virtual'}.`)
+            })
+            .catch((e) => {
+              log('error', `Distância do slot ${slotIndex + 1}: ${errorText(e)}`)
+              set({ notice: { kind: 'error', text: `Não foi possível gravar a distância do slot ${slotIndex + 1}: ${errorText(e)}` } })
+            })
+        }, 600),
+      )
+    },
+
     readFromDevice: () =>
       run('Lendo do pedal…', async () => {
         const slot = get().activeSlot
@@ -388,7 +432,7 @@ export const useEditor = create<EditorState>()((set, get) => {
         set((s) => ({
           irSlots: s.irSlots.map((slot) =>
             slot.index === req.slot
-              ? { index: req.slot, name: 'IR gravado', custom: true, known: true, distance, sampleRate: 48000, sizeBytes: req.samples.length * 4 + 8 }
+              ? { index: req.slot, name: 'IR gravado', custom: true, known: true, present: true, distance, sampleRate: 48000, sizeBytes: req.samples.length * 4 + 8 }
               : slot,
           ),
         }))

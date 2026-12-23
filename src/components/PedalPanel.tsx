@@ -10,8 +10,19 @@ export function PedalPanel() {
   const mode = useEditor((s) => s.mode)
   const setParam = useEditor((s) => s.setParam)
   const selectSlot = useEditor((s) => s.selectSlot)
-  const setCustomIr = useEditor((s) => s.setCustomIr)
-  const distance = preset.customIr.distance ?? DEFAULT_DISTANCE
+  const setIrDistance = useEditor((s) => s.setIrDistance)
+  const irSlots = useEditor((s) => s.irSlots)
+  const irCab = preset.params.irCab
+  const activeIr = irCab > 0 ? irSlots[irCab - 1] : null
+  const canEditDistance = !!activeIr && activeIr.present !== false
+  const distance = activeIr?.distance ?? DEFAULT_DISTANCE
+  const distanceLabel = activeIr && activeIr.distance != null ? `${activeIr.distance}%` : '—'
+  const distanceHint =
+    irCab === 0
+      ? 'Selecione um IR no IR CAB (1–8): cada IR tem a sua própria distância.'
+      : activeIr?.present === false
+        ? 'Slot vazio: grave um IR para definir a distância.'
+        : `Distância do IR do slot ${irCab} (%) — cada IR tem a sua, gravada no registro do slot.`
 
   return (
     <section aria-label="Painel do pedal Cube Baby AC" className="pedal-texture rounded-2xl p-4 text-pedal-ink shadow-[inset_0_-6px_0_rgb(0_0_0/0.18)] md:p-6">
@@ -57,7 +68,7 @@ export function PedalPanel() {
         <Lcd label="IR PERSONALIZADO" value={preset.customIr.name || '— nenhum —'} />
         <div className="flex items-center gap-2">
           <label htmlFor={distanceId} className="text-[11px] font-bold tracking-wider">
-            DISTÂNCIA
+            DISTÂNCIA{irCab > 0 ? ` · SLOT ${irCab}` : ''}
           </label>
           <input
             id={distanceId}
@@ -65,14 +76,17 @@ export function PedalPanel() {
             min={DISTANCE_RANGE.min}
             max={DISTANCE_RANGE.max}
             value={distance}
-            onChange={(e) => setCustomIr({ distance: Number(e.target.value) })}
-            aria-label="Distância do IR personalizado (%)"
-            aria-valuetext={`${distance}%`}
-            title="Distância do IR personalizado (0–100%). Sincronizada com o campo na lateral."
-            className="h-1.5 w-28 cursor-pointer accent-pedal-ink md:w-40"
+            disabled={!canEditDistance}
+            onChange={(e) => {
+              if (irCab > 0) setIrDistance(irCab - 1, Number(e.target.value))
+            }}
+            aria-label={irCab > 0 ? `Distância do IR do slot ${irCab} (%)` : 'Distância do IR (%)'}
+            aria-valuetext={distanceLabel === '—' ? undefined : distanceLabel}
+            title={distanceHint}
+            className="h-1.5 w-28 cursor-pointer accent-pedal-ink disabled:cursor-not-allowed disabled:opacity-40 md:w-40"
           />
           <span className="min-w-11 rounded bg-pedal-ink px-2 py-1 text-center font-mono text-xs text-pedal tabular-nums">
-            {preset.customIr.distance != null ? `${preset.customIr.distance}%` : '—'}
+            {distanceLabel}
           </span>
         </div>
         <Lcd label="IR CAB" value={preset.params.irCab === 0 ? 'NENHUM' : `SLOT ${preset.params.irCab}`} />

@@ -281,6 +281,39 @@ export class CubeBabyClient implements DeviceTransport {
     return { name: label, data: encodeWavFloat32(samples), sampleRate: 48000, distance: distancePercent }
   }
 
+  /**
+   * Muda apenas a distância (%) de um IR que já está no slot: lê o registro inteiro,
+   * troca o float32 do offset 4, apaga o setor, regrava e confere. Em caso de falha,
+   * tenta restaurar o registro original.
+   */
+  async writeIrDistance(slot: number, distance: number): Promise<void> {
+    const addr = this.irSlotAddress(slot)
+    const record = await this.readMemory(proto.FLASH_BANK, addr, proto.IR_RECORD_SIZE)
+    if (!proto.isIrRecordPresent(record)) {
+      throw new CubeBabyError(`Slot ${slot + 1} está vazio: grave um IR antes de definir a distância.`)
+    }
+    const updated = record.slice()
+    const view = new DataView(updated.buffer, updated.byteOffset, updated.byteLength)
+    view.setFloat32(4, Math.min(1, Math.max(0, Math.round(distance) / 100)), true)
+
+    await this.eraseIrSector(addr)
+    try {
+      await this.writeMemory(proto.FLASH_BANK, addr, updated)
+      const verify = await this.readMemory(proto.FLASH_BANK, addr, proto.IR_RECORD_SIZE)
+      if (!arraysEqual(verify, updated)) {
+        throw new CubeBabyError('A verificação falhou: a distância lida do pedal difere do que foi gravado.')
+      }
+    } catch (e) {
+      try {
+        await this.eraseIrSector(addr)
+        await this.writeMemory(proto.FLASH_BANK, addr, record)
+      } catch {
+        // Sem como restaurar: o erro original abaixo é mais informativo.
+      }
+      throw e
+    }
+  }
+
   async uploadCustomIR(slot: number, req: IrWriteRequest): Promise<void> {
     const addr = this.irSlotAddress(slot)
     const record = proto.buildIrRecord(req.samples, req.distance)

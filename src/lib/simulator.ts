@@ -8,6 +8,7 @@ export const factoryIrSlots = (known: boolean) =>
     name: known ? 'IR de fábrica' : 'não lido',
     custom: false,
     known,
+    present: true,
     distance: null as number | null,
   }))
 
@@ -22,6 +23,9 @@ export function createSimulator(log: (text: string) => void): DeviceTransport {
   const memory = {
     presets: structuredClone(SAMPLE_PRESETS),
     irs: Array.from<SimIr | null>({ length: IR_SLOT_COUNT }).fill(null),
+    // O pedal guarda a distância no registro de cada IR (float32 no offset 4);
+    // aqui cada slot (inclusive os de fábrica) tem a sua.
+    distances: Array.from<number | null>({ length: IR_SLOT_COUNT }).fill(null),
   }
   const latency = () => new Promise((r) => setTimeout(r, 250 + Math.random() * 300))
 
@@ -50,19 +54,36 @@ export function createSimulator(log: (text: string) => void): DeviceTransport {
       log(`readCustomIR(slot ${slot + 1}) → backup do registro de 0x808 bytes (pedal virtual)`)
       await latency()
       const ir = memory.irs[slot]
-      if (!ir) return { name: `Slot ${slot + 1} (vazio)`, data: null, sampleRate: 48000 }
-      return { name: `Slot ${slot + 1}`, data: encodeWavFloat32(ir.samples), sampleRate: 48000, distance: ir.distance }
+      if (!ir) {
+        return {
+          name: `Slot ${slot + 1} (IR de fábrica)`,
+          data: null,
+          sampleRate: 48000,
+          distance: memory.distances[slot] ?? undefined,
+        }
+      }
+      return { name: `Slot ${slot + 1}`, data: encodeWavFloat32(ir.samples), sampleRate: 48000, distance: memory.distances[slot] ?? ir.distance }
     },
 
     async uploadCustomIR(slot: number, req: IrWriteRequest) {
       log(`uploadCustomIR(slot ${slot + 1}) "${req.name}" · 512 amostras · distância ${req.distance}% → apagar setor, gravar 0x808 bytes, verificar (pedal virtual)`)
       await latency()
       memory.irs[slot] = { name: req.name, distance: req.distance, samples: req.samples.slice() }
+      memory.distances[slot] = req.distance
     },
 
     async readIrMeta(slot) {
+      // No simulador todos os slots existem (8 de fábrica); o do pedal real pode estar vazio.
+      return { present: true, distance: memory.distances[slot] }
+    },
+
+    async writeIrDistance(slot, distance) {
+      log(`writeIrDistance(slot ${slot + 1}) = ${distance}% → troca só o float32 do registro (pedal virtual)`)
+      await latency()
+      const value = Math.min(100, Math.max(0, Math.round(distance)))
+      memory.distances[slot] = value
       const ir = memory.irs[slot]
-      return { present: !!ir, distance: ir?.distance ?? null }
+      if (ir) ir.distance = value
     },
 
     async setLiveParam(slot, param, value) {

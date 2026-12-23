@@ -30,8 +30,12 @@ export function CustomIrForm() {
   const [fileError, setFileError] = useState<string | null>(null)
   const [targetSlot, setTargetSlot] = useState(() => Math.min(IR_SLOT_COUNT - 1, Math.max(0, params.irCab - 1)))
   const [confirming, setConfirming] = useState(false)
+  // Distância do NOVO IR que será gravado no slot escolhido (cada IR tem a sua).
+  const [uploadDistance, setUploadDistance] = useState(
+    () => irSlots[Math.min(IR_SLOT_COUNT - 1, Math.max(0, params.irCab - 1))]?.distance ?? DEFAULT_DISTANCE,
+  )
 
-  const distance = customIr.distance ?? DEFAULT_DISTANCE
+  const distance = uploadDistance
   const target = irSlots[targetSlot]
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -88,8 +92,8 @@ export function CustomIrForm() {
 
       <label className="flex flex-col gap-1 text-xs text-muted" htmlFor={`${uid}-distance`}>
         <span className="flex justify-between">
-          Distância
-          <span className="font-mono text-pedal">{customIr.distance == null ? `padrão ${DEFAULT_DISTANCE}%` : `${distance}%`}</span>
+          Distância deste IR
+          <span className="font-mono text-pedal">{distance}%</span>
         </span>
         <input
           id={`${uid}-distance`}
@@ -97,7 +101,7 @@ export function CustomIrForm() {
           min={DISTANCE_RANGE.min}
           max={DISTANCE_RANGE.max}
           value={distance}
-          onChange={(e) => setCustomIr({ distance: Number(e.target.value) })}
+          onChange={(e) => setUploadDistance(Number(e.target.value))}
           className="accent-pedal"
         />
       </label>
@@ -139,7 +143,16 @@ export function CustomIrForm() {
       <div className="flex items-end gap-2">
         <label className="flex flex-1 flex-col gap-1 text-xs text-muted" htmlFor={`${uid}-slot`}>
           Slot de destino
-          <select id={`${uid}-slot`} className={fieldClass} value={targetSlot} onChange={(e) => setTargetSlot(Number(e.target.value))}>
+          <select
+            id={`${uid}-slot`}
+            className={fieldClass}
+            value={targetSlot}
+            onChange={(e) => {
+              const next = Number(e.target.value)
+              setTargetSlot(next)
+              setUploadDistance(irSlots[next]?.distance ?? DEFAULT_DISTANCE)
+            }}
+          >
             {irSlots.map((slot) => (
               <option key={slot.index} value={slot.index}>
                 Slot {slot.index + 1} · {slot.name}
@@ -159,7 +172,8 @@ export function CustomIrForm() {
       <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-active" aria-hidden="true" />
         Antes de sobrescrever, o slot atual é lido e salvo como backup. Se o backup falhar, a gravação é cancelada. Ao gravar, o preset
-        ativo passa a usar este IR (IR CAB = nº do slot, seção IR ligada) e é salvo no pedal.
+        ativo passa a usar este IR (IR CAB = nº do slot, seção IR ligada) e é salvo no pedal. Cada IR tem a sua própria distância — a do
+        topo ajusta o IR selecionado no IR CAB.
       </p>
 
       <ConfirmDialog
