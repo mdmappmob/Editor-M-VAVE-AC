@@ -19,7 +19,7 @@ export interface PortInfo {
 }
 
 export interface MidiIO {
-  send(bytes: number[]): void
+  send(bytes: ArrayLike<number>): void
   onMessage(cb: (data: Uint8Array) => void): () => void
   isOpen(): boolean
 }
@@ -31,13 +31,14 @@ export class MidiPortBusyError extends Error {
   }
 }
 
-const CUBE_PORT_PATTERN = /cube|m-?vave|cuvave/i
+// O Cube Baby AC aparece como "USB2.0 Device" (SmartlinkTechnology, 301a:5555) no USB.
+const CUBE_PORT_PATTERN = /cube|m-?vave|cuvave|usb2\.0 device|smartlink/i
 
 let access: MIDIAccess | null = null
 let input: MIDIInput | null = null
 let output: MIDIOutput | null = null
 const listeners = new Set<(data: Uint8Array) => void>()
-let outgoingLogger: ((bytes: number[]) => void) | null = null
+let outgoingLogger: ((bytes: ArrayLike<number>) => void) | null = null
 
 export function isWebMidiSupported(): boolean {
   return typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator
@@ -103,6 +104,29 @@ export function autoDetect(ports: PortInfo[]): { inputId: string | null; outputI
 const isBusyError = (e: unknown) =>
   e instanceof DOMException && (e.name === 'InvalidAccessError' || e.name === 'InvalidStateError')
 
+// SysEx pode chegar fatiado ou junto com outras mensagens; reagrupamos entre F0 e F7.
+let sysexBuffer: number[] | null = null
+
+function emitMessage(data: Uint8Array) {
+  listeners.forEach((listener) => listener(data))
+}
+
+function ingest(chunk: Uint8Array) {
+  for (const byte of chunk) {
+    if (byte >= 0xf8) continue // bytes de tempo real podem aparecer no meio de tudo
+    if (sysexBuffer) {
+      sysexBuffer.push(byte)
+      if (byte === 0xf7) {
+        const message = Uint8Array.from(sysexBuffer)
+        sysexBuffer = null
+        emitMessage(message)
+      }
+    } else if (byte === 0xf0) {
+      sysexBuffer = [0xf0]
+    }
+  }
+}
+
 export async function openPorts(inputId: string, outputId: string): Promise<void> {
   if (!access) throw new Error('Acesso MIDI não concedido.')
   closePorts()
@@ -121,13 +145,14 @@ export async function openPorts(inputId: string, outputId: string): Promise<void
   }
 
   i.onmidimessage = (ev) => {
-    if (ev.data) listeners.forEach((l) => l(ev.data as Uint8Array))
+    if (ev.data) ingest(ev.data as Uint8Array)
   }
   input = i
   output = o
 }
 
 export function closePorts() {
+  sysexBuffer = null
   if (input) {
     input.onmidimessage = null
     void input.close()
@@ -141,19 +166,21 @@ export function openPortsStillPresent(): boolean {
   return input?.state === 'connected' && output?.state === 'connected'
 }
 
-export function setOutgoingLogger(fn: (bytes: number[]) => void) {
+export function setOutgoingLogger(fn: (bytes: ArrayLike<number>) => void) {
   outgoingLogger = fn
 }
 
 export const midiIO: MidiIO = {
   send(bytes) {
     if (!output) throw new Error('Nenhuma porta MIDI de saída aberta.')
-    output.send(bytes)
+    output.send(Array.from(bytes))
     outgoingLogger?.(bytes)
   },
   onMessage(cb) {
     listeners.add(cb)
-    return () => listeners.delete(cb)
+    return () => {
+      listeners.delete(cb)
+    }
   },
   isOpen: () => output !== null,
 }

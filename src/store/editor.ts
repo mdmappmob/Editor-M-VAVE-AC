@@ -1,14 +1,17 @@
 import { create } from 'zustand'
 import {
+  IR_SLOT_COUNT,
   PARAM_MAP,
   SAMPLE_PRESETS,
+  SECTION_MAP,
+  SECTION_OF_MODULE,
   type CustomIrMeta,
   type ModuleId,
   type ParamId,
   type Preset,
   type PresetSlot,
 } from '../lib/params'
-import * as sysex from '../lib/sysex'
+import { bytesToHex, CubeBabyClient, hexToBytes, isSysEx } from '../lib/sysex'
 import {
   autoDetect,
   closePorts,
@@ -27,7 +30,7 @@ import {
   type PortInfo,
 } from '../lib/midi'
 import { createSimulator, factoryIrSlots } from '../lib/simulator'
-import type { DeviceTransport, IrBackup, IrPayload, IrSlot } from '../lib/types'
+import type { DeviceTransport, IrBackup, IrMeta, IrPayload, IrSlot } from '../lib/types'
 
 export type LogDir = 'out' | 'in' | 'sim' | 'info' | 'error'
 
@@ -52,17 +55,25 @@ interface MidiState {
   outputId: string | null
 }
 
+export interface DeviceSummary {
+  name: string
+  version: number
+  chipId: number
+  irBase: number
+}
+
 export interface IrUploadRequest {
   slot: number
   name: string
   source: string
-  distance: number | null
-  data: ArrayBuffer | null
-  sampleRate?: number
+  /** 0–100 */
+  distance: number
+  samples: Float32Array
 }
 
 interface EditorState {
   mode: 'simulation' | 'device'
+  device: DeviceSummary | null
   activeSlot: PresetSlot
   presets: Record<PresetSlot, Preset>
   dirty: Record<PresetSlot, boolean>
@@ -92,25 +103,21 @@ interface EditorState {
 let logId = 0
 const paramTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let realtimeWarned = false
+let client: CubeBabyClient | null = null
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+const resetIrSlots = () => factoryIrSlots(true)
 
 export const useEditor = create<EditorState>()((set, get) => {
   const log = (dir: LogDir, text: string, hex?: string) =>
     set((s) => ({ log: [...s.log.slice(-399), { id: ++logId, ts: Date.now(), dir, text, hex }] }))
 
-  setOutgoingLogger((bytes) => log('out', `${bytes.length} bytes`, sysex.bytesToHex(bytes)))
-  midiIO.onMessage((data) => log('in', `${data.length} bytes${sysex.isSysEx(data) ? ' · SysEx' : ''}`, sysex.bytesToHex(data)))
+  setOutgoingLogger((bytes) => log('out', `${bytes.length} bytes`, bytesToHex(bytes)))
+  midiIO.onMessage((data) => log('in', `${data.length} bytes${isSysEx(data) ? ' · SysEx' : ''}`, bytesToHex(data)))
 
   const simulator = createSimulator((text) => log('sim', text))
-  const device: DeviceTransport = {
-    kind: 'device',
-    readPreset: (slot) => sysex.readPreset(midiIO, slot),
-    writePreset: (slot, preset) => sysex.writePreset(midiIO, slot, preset),
-    readCustomIR: (slot) => sysex.readCustomIR(midiIO, slot),
-    uploadCustomIR: (slot, payload) => sysex.uploadCustomIR(midiIO, slot, payload),
-  }
-  const transport = () => (get().mode === 'device' ? device : simulator)
+  const transport = (): DeviceTransport => (get().mode === 'device' && client ? client : simulator)
 
   const updatePreset = (fn: (p: Preset) => Preset) =>
     set((s) => ({
@@ -119,6 +126,11 @@ export const useEditor = create<EditorState>()((set, get) => {
     }))
 
   const setMidi = (patch: Partial<MidiState>) => set((s) => ({ midi: { ...s.midi, ...patch } }))
+
+  const resetToSimulation = () => {
+    client = null
+    set({ mode: 'simulation', device: null, irSlots: resetIrSlots() })
+  }
 
   const run = async (label: string, fn: () => Promise<void>) => {
     if (get().busy) return
@@ -133,31 +145,67 @@ export const useEditor = create<EditorState>()((set, get) => {
     }
   }
 
-  const pushLiveChange = (key: string, describe: string, send: () => Promise<void>) => {
+  // Alterações ao vivo passam por um debounce curto; cada uma é uma escrita de 1 byte
+  // no endereço 0x80000000 + slot*16 + offset (RAM, não persiste até "Gravar no pedal").
+  const pushLiveChange = (key: string, send: () => Promise<void>) => {
     clearTimeout(paramTimers.get(key))
     paramTimers.set(
       key,
       setTimeout(() => {
-        if (get().mode === 'simulation') {
-          log('sim', `${describe} (buffer de edição)`)
-          return
-        }
         send().catch((e) => {
           if (!realtimeWarned) {
             realtimeWarned = true
-            log('error', `${errorText(e)} Alterações ficam locais até "Gravar no pedal".`)
+            log('error', `${errorText(e)} As alterações continuam locais até "Gravar no pedal".`)
           }
         })
-      }, 350),
+      }, 300),
     )
+  }
+
+  // Handshake do CubeSuite: identify (0x11) → device info (banco 0, 0x2100) → confere chip AC.
+  const enterDeviceMode = async () => {
+    const c = new CubeBabyClient(midiIO)
+    const name = await c.identify()
+    const info = await c.readDeviceInfo()
+    client = c
+    set({
+      mode: 'device',
+      device: { name, version: info.version, chipId: info.chipId, irBase: info.irBase },
+    })
+    setMidi({ status: 'connected', message: `Conectado: ${name} (Cube Baby AC, chip 0x4FCE). Use "Ler do pedal" para sincronizar.` })
+    log(
+      'info',
+      `Identificado: "${name}" · firmware ${info.version} · chip 0x${info.chipId.toString(16).toUpperCase()} · IR em 0x${info.irBase.toString(16).toUpperCase()}`,
+    )
+    return info
+  }
+
+  const readIrSlotsFromDevice = async (c: CubeBabyClient) => {
+    const slots: IrSlot[] = []
+    let reached = true
+    for (let i = 0; i < IR_SLOT_COUNT; i++) {
+      if (reached) {
+        try {
+          const meta = await c.readIrMeta(i)
+          slots.push({ index: i, name: meta.present ? 'IR gravado' : 'vazio', custom: false, known: true, distance: meta.distance })
+          continue
+        } catch (e) {
+          reached = false
+          log('error', `Não foi possível ler os metadados dos IRs: ${errorText(e)}`)
+        }
+      }
+      slots.push({ index: i, name: 'não lido', custom: false, known: false, distance: null })
+    }
+    set({ irSlots: slots })
   }
 
   return {
     mode: 'simulation',
+    device: null,
     activeSlot: 'A',
     presets: structuredClone(SAMPLE_PRESETS),
     dirty: { A: false, B: false, C: false },
-    irSlots: factoryIrSlots(true),
+    irSlots: resetIrSlots(),
     irBackups: [],
     busy: null,
     notice: null,
@@ -172,21 +220,30 @@ export const useEditor = create<EditorState>()((set, get) => {
 
     selectSlot(slot) {
       set({ activeSlot: slot })
-      log(get().mode === 'simulation' ? 'sim' : 'info', `Preset ${slot} selecionado`)
+      log(get().mode === 'simulation' ? 'sim' : 'info', `Preset ${slot} selecionado para edição (o seletor A/B/C do pedal não é alterado pelo protocolo)`)
     },
 
     setParam(id, value) {
       const def = PARAM_MAP[id]
       const v = Math.min(def.max, Math.max(def.min, Math.round(value)))
-      if (get().presets[get().activeSlot].params[id] === v) return
+      const slot = get().activeSlot
+      if (get().presets[slot].params[id] === v) return
       updatePreset((p) => ({ ...p, params: { ...p.params, [id]: v } }))
-      pushLiveChange(`p:${id}`, `${def.label} = ${v}`, () => sysex.sendParameterChange(midiIO, id, v))
+      pushLiveChange(`p:${slot}:${id}`, () => transport().setLiveParam(slot, id, v))
     },
 
     toggleModule(id) {
-      const next = !get().presets[get().activeSlot].enabled[id]
-      updatePreset((p) => ({ ...p, enabled: { ...p.enabled, [id]: next } }))
-      pushLiveChange(`m:${id}`, `Módulo ${id} ${next ? 'ON' : 'OFF'}`, () => sysex.sendModuleEnable(midiIO, id, next))
+      const slot = get().activeSlot
+      const section = SECTION_OF_MODULE[id]
+      if (!section) return
+      const next = !get().presets[slot].enabled[id]
+      const def = SECTION_MAP[section]
+      updatePreset((p) => {
+        const enabled = { ...p.enabled }
+        for (const moduleId of def.modules) enabled[moduleId] = next
+        return { ...p, enabled }
+      })
+      pushLiveChange(`s:${slot}:${section}`, () => transport().setLiveSection(slot, section, next))
     },
 
     setCustomIr(meta) {
@@ -196,9 +253,20 @@ export const useEditor = create<EditorState>()((set, get) => {
     readFromDevice: () =>
       run('Lendo do pedal…', async () => {
         const slot = get().activeSlot
-        const preset = await transport().readPreset(slot)
-        set((s) => ({ presets: { ...s.presets, [slot]: preset }, dirty: { ...s.dirty, [slot]: false } }))
-        set({ notice: { kind: 'success', text: `Preset ${slot} lido do ${get().mode === 'device' ? 'pedal' : 'pedal virtual'}.` } })
+        const t = transport()
+        const preset = await t.readPreset(slot)
+        set((s) => {
+          const irIndex = preset.params.irCab - 1
+          const irSlots =
+            irIndex >= 0 && irIndex < s.irSlots.length && typeof preset.customIr.distance === 'number'
+              ? s.irSlots.map((ir) =>
+                  ir.index === irIndex ? { ...ir, known: true, distance: preset.customIr.distance, name: 'IR gravado' } : ir,
+                )
+              : s.irSlots
+          return { presets: { ...s.presets, [slot]: preset }, dirty: { ...s.dirty, [slot]: false }, irSlots }
+        })
+        const from = get().mode === 'device' ? 'pedal' : 'pedal virtual'
+        set({ notice: { kind: 'success', text: `Preset ${slot} lido do ${from}.` } })
       }),
 
     writeToDevice: () =>
@@ -206,39 +274,53 @@ export const useEditor = create<EditorState>()((set, get) => {
         const slot = get().activeSlot
         await transport().writePreset(slot, get().presets[slot])
         set((s) => ({ dirty: { ...s.dirty, [slot]: false } }))
-        set({ notice: { kind: 'success', text: `Preset ${slot} gravado no ${get().mode === 'device' ? 'pedal' : 'pedal virtual'}.` } })
+        const where = get().mode === 'device' ? 'gravado e verificado no pedal' : 'gravado no pedal virtual'
+        set({ notice: { kind: 'success', text: `Preset ${slot} ${where}.` } })
       }),
 
     uploadIr: (req) =>
-      run(`Enviando IR para slot ${req.slot}…`, async () => {
+      run(`Gravando IR no slot ${req.slot + 1}…`, async () => {
         const t = transport()
-        log('info', `Fazendo backup do slot ${req.slot} antes de sobrescrever…`)
+        const target = get().mode === 'device' ? 'pedal' : 'pedal virtual'
+        log('info', `Backup do slot ${req.slot + 1} antes de sobrescrever…`)
         let backup: IrPayload
         try {
           backup = await t.readCustomIR(req.slot)
         } catch (e) {
-          throw new Error(`Upload cancelado: não foi possível fazer backup do slot ${req.slot}. ${errorText(e)}`)
+          throw new Error(`Upload cancelado: não foi possível ler o slot ${req.slot + 1} para backup. ${errorText(e)}`)
         }
         set((s) => ({
           irBackups: [{ ...backup, id: crypto.randomUUID(), slot: req.slot, takenAt: Date.now() }, ...s.irBackups],
         }))
-        log('info', `Backup do slot ${req.slot} ("${backup.name}") salvo.`)
+        log('info', `Backup do slot ${req.slot + 1} ("${backup.name}") guardado.`)
 
-        await t.uploadCustomIR(req.slot, { name: req.name, data: req.data, sampleRate: req.sampleRate })
+        await t.uploadCustomIR(req.slot, { name: req.name, distance: req.distance, samples: req.samples })
 
+        let meta: IrMeta | null = null
+        try {
+          meta = await t.readIrMeta(req.slot)
+        } catch {
+          // O IR já foi gravado e verificado; a leitura extra é só para exibir a distância.
+        }
+        const distance = meta?.distance ?? req.distance
         set((s) => ({
           irSlots: s.irSlots.map((slot) =>
             slot.index === req.slot
-              ? { index: req.slot, name: req.name, custom: true, known: true, sampleRate: req.sampleRate, sizeBytes: req.data?.byteLength }
+              ? { index: req.slot, name: 'IR gravado', custom: true, known: true, distance, sampleRate: 48000, sizeBytes: req.samples.length * 4 + 8 }
               : slot,
           ),
         }))
         updatePreset((p) => ({
           ...p,
-          params: { ...p.params, irCab: req.slot },
-          customIr: { name: req.name, source: req.source, distance: req.distance },
+          params: { ...p.params, irCab: req.slot + 1 },
+          customIr: { name: req.name, source: req.source, distance },
         }))
-        set({ notice: { kind: 'success', text: `IR "${req.name}" enviado para o slot ${req.slot}. Backup disponível abaixo.` } })
+        set({
+          notice: {
+            kind: 'success',
+            text: `IR "${req.name}" gravado e verificado no slot ${req.slot + 1} do ${target}. Backup disponível abaixo.`,
+          },
+        })
       }),
 
     async connect() {
@@ -273,7 +355,7 @@ export const useEditor = create<EditorState>()((set, get) => {
         setMidi({ ports: listPorts() })
         if (get().mode === 'device' && !openPortsStillPresent()) {
           closePorts()
-          set({ mode: 'simulation' })
+          resetToSimulation()
           setMidi({ status: 'no-device', message: 'Pedal desconectado. Voltando ao modo simulação.' })
           log('error', 'Pedal desconectado do USB.')
         }
@@ -285,7 +367,8 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (!detected.inputId || !detected.outputId) {
         setMidi({
           status: 'no-device',
-          message: 'Nenhuma porta "Cube Baby" detectada. Selecione as portas manualmente ou continue simulando.',
+          message:
+            'Nenhuma porta "USB2.0 Device" / "Cube Baby" detectada. Verifique o cabo, selecione as portas manualmente ou continue simulando.',
         })
         return
       }
@@ -295,18 +378,28 @@ export const useEditor = create<EditorState>()((set, get) => {
     async openSelectedPorts() {
       const { inputId, outputId } = get().midi
       if (!inputId || !outputId) return
+      set({ busy: 'Identificando o pedal (handshake SysEx)…', notice: null })
+      let connected = false
       try {
         await openPorts(inputId, outputId)
-        set({ mode: 'device' })
-        setMidi({ status: 'connected', message: 'Conectado via USB-MIDI. Use "Ler do pedal" para sincronizar.' })
-        log('info', 'Portas MIDI abertas. Modo real ativo (comandos SysEx ainda são stubs).')
+        await enterDeviceMode()
+        connected = true
+        await readIrSlotsFromDevice(client!)
       } catch (e) {
+        client = null
         closePorts()
-        set({ mode: 'simulation' })
-        const busy = e instanceof MidiPortBusyError
-        setMidi({ status: busy ? 'busy' : 'error', message: errorText(e) })
-        log('error', errorText(e))
+        set({ mode: 'simulation', device: null })
+        if (e instanceof MidiPortBusyError) {
+          setMidi({ status: 'busy', message: errorText(e) })
+          log('error', errorText(e))
+        } else {
+          setMidi({ status: 'error', message: `Handshake falhou: ${errorText(e)}` })
+          log('error', `Handshake falhou: ${errorText(e)}`)
+        }
+      } finally {
+        set({ busy: null })
       }
+      if (connected && !get().dirty[get().activeSlot]) await get().readFromDevice()
     },
 
     selectPorts(inputId, outputId) {
@@ -314,17 +407,21 @@ export const useEditor = create<EditorState>()((set, get) => {
     },
 
     disconnect() {
+      client = null
       closePorts()
-      set({ mode: 'simulation' })
+      resetToSimulation()
       setMidi({ status: 'idle', message: 'Desconectado. Editor rodando com o pedal virtual.' })
       log('info', 'Portas MIDI fechadas. Modo simulação ativo.')
     },
 
     sendRaw(hex) {
       try {
-        const bytes = hexToBytesChecked(hex)
+        const bytes = hexToBytes(hex)
+        if (bytes[0] === 0xf0 && bytes[bytes.length - 1] !== 0xf7) {
+          throw new Error('Mensagem SysEx deve terminar com F7.')
+        }
         if (get().mode === 'simulation') {
-          log('sim', 'Não enviado (simulação)', sysex.bytesToHex(bytes))
+          log('sim', 'Não enviado (simulação)', bytesToHex(bytes))
           return
         }
         midiIO.send(bytes)
@@ -337,13 +434,5 @@ export const useEditor = create<EditorState>()((set, get) => {
     dismissNotice: () => set({ notice: null }),
   }
 })
-
-function hexToBytesChecked(hex: string) {
-  const bytes = sysex.hexToBytes(hex)
-  if (bytes[0] === sysex.SYSEX_START && bytes[bytes.length - 1] !== sysex.SYSEX_END) {
-    throw new Error('Mensagem SysEx deve terminar com F7.')
-  }
-  return bytes
-}
 
 export const useActivePreset = () => useEditor((s) => s.presets[s.activeSlot])

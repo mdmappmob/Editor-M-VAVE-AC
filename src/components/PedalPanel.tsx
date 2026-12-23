@@ -51,8 +51,8 @@ export function PedalPanel() {
 
       <div className="mt-5 flex flex-wrap gap-3 border-t border-pedal-ink/20 pt-4">
         <Lcd label="IR PERSONALIZADO" value={preset.customIr.name || '— nenhum —'} />
-        <Lcd label="DISTÂNCIA" value={preset.customIr.distance ?? '—'} />
-        <Lcd label="IR CAB" value={`SLOT ${preset.params.irCab}`} />
+        <Lcd label="DISTÂNCIA" value={preset.customIr.distance != null ? `${preset.customIr.distance}%` : '—'} />
+        <Lcd label="IR CAB" value={preset.params.irCab === 0 ? 'NENHUM' : `SLOT ${preset.params.irCab}`} />
       </div>
     </section>
   )

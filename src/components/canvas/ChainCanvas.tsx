@@ -71,7 +71,10 @@ export function ChainCanvas() {
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold">Cadeia de sinal</h2>
-          <p className="text-xs text-muted">Arraste os nós para organizar a visualização. Sliders e toggles sincronizam com o painel.</p>
+          <p className="text-xs text-muted">
+            Arraste os nós para organizar a visualização. Sliders e toggles sincronizam com o painel; cada toggle liga/desliga uma
+            seção do pedal (IR, Ambiente ou Tonalidade).
+          </p>
         </div>
         {!CAPABILITIES.chainReorder && (
           <span className="flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 py-1 text-[11px] text-muted">

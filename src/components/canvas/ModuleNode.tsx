@@ -1,5 +1,5 @@
 import { Handle, type Node, type NodeProps, type Position } from '@xyflow/react'
-import { MODULE_MAP, PARAM_MAP, type ModuleId } from '../../lib/params'
+import { MODULE_MAP, PARAM_MAP, SECTION_MAP, SECTION_OF_MODULE, type ModuleId } from '../../lib/params'
 import { useActivePreset, useEditor } from '../../store/editor'
 
 export type ModuleNodeData = { moduleId: ModuleId; inPos: Position; outPos: Position }
@@ -7,11 +7,17 @@ export type ModuleNodeType = Node<ModuleNodeData, 'module'>
 
 export function ModuleNode({ data }: NodeProps<ModuleNodeType>) {
   const mod = MODULE_MAP[data.moduleId]
+  const sectionId = SECTION_OF_MODULE[data.moduleId]
+  const section = sectionId ? SECTION_MAP[sectionId] : null
   const preset = useActivePreset()
   const irSlots = useEditor((s) => s.irSlots)
   const setParam = useEditor((s) => s.setParam)
   const toggleModule = useEditor((s) => s.toggleModule)
   const enabled = preset.enabled[data.moduleId]
+  const irLabel =
+    preset.params.irCab === 0
+      ? 'Sem IR'
+      : `Slot ${preset.params.irCab} · ${irSlots[preset.params.irCab - 1]?.name ?? 'não lido'}`
 
   return (
     <div
@@ -29,18 +35,25 @@ export function ModuleNode({ data }: NodeProps<ModuleNodeType>) {
             <p className="truncate font-mono text-[10px] text-muted">{mod.subtitle}</p>
           </div>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-label={`${mod.title} ${enabled ? 'ligado' : 'desligado'}`}
-          onClick={() => toggleModule(data.moduleId)}
-          className={`nodrag relative h-5 w-9 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-pedal ${enabled ? 'bg-active' : 'bg-border'}`}
-        >
-          <span
-            className={`absolute top-0.5 size-4 rounded-full bg-background transition-transform ${enabled ? 'translate-x-4.5' : 'translate-x-0.5'}`}
-          />
-        </button>
+        {section ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label={`Seção ${section.label} (${mod.title}) ${enabled ? 'ligada' : 'desligada'}`}
+            title={`Liga/desliga a seção ${section.label} do pedal: ${section.note}`}
+            onClick={() => toggleModule(data.moduleId)}
+            className={`nodrag relative h-5 w-9 shrink-0 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-pedal ${enabled ? 'bg-active' : 'bg-border'}`}
+          >
+            <span
+              className={`absolute top-0.5 size-4 rounded-full bg-background transition-transform ${enabled ? 'translate-x-4.5' : 'translate-x-0.5'}`}
+            />
+          </button>
+        ) : (
+          <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted" title="O pedal não tem bypass para o VOLUME">
+            sempre ativo
+          </span>
+        )}
       </div>
       <div className={`flex flex-col gap-3 px-3 py-3 ${enabled ? '' : 'opacity-50'}`}>
         {mod.params.map((pid) => {
@@ -63,9 +76,10 @@ export function ModuleNode({ data }: NodeProps<ModuleNodeType>) {
             </label>
           )
         })}
-        {data.moduleId === 'irCab' && (
-          <p className="truncate font-mono text-[11px] text-muted">{irSlots[preset.params.irCab]?.name}</p>
-        )}
+        {data.moduleId === 'irCab' && <p className="truncate font-mono text-[11px] text-muted">{irLabel}</p>}
+        <p className="truncate font-mono text-[10px] text-muted/70">
+          {section ? `chave: seção ${section.label}` : 'sem chave de seção no pedal'}
+        </p>
       </div>
       <Handle type="source" position={data.outPos} isConnectable={false} />
     </div>

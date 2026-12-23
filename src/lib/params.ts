@@ -12,6 +12,8 @@ export type ParamId =
 
 export type ModuleId = 'volume' | 'irCab' | 'delay' | 'reverb' | 'mod' | 'antiFb' | 'comp' | 'eq'
 
+export type SectionId = 'ir' | 'ambience' | 'tone'
+
 export type PresetSlot = 'A' | 'B' | 'C'
 
 export interface ParamDef {
@@ -23,21 +25,21 @@ export interface ParamDef {
 }
 
 /**
- * Os 10 controles reais do painel do Cube Baby AC, na ordem física.
- * As faixas (min/max) são PROVISÓRIAS: cobrem os valores observados nos presets
- * reais, mas precisam ser confirmadas pelo protocolo (cubecontrol / CubeSuite).
+ * Os 10 controles reais do Cube Baby AC, na ordem física do painel.
+ * Faixas vêm da engenharia reversa do CubeSuite V2.8.10 para o AC
+ * (walbertfreitas/cubebaby-editor, docs/PROTOCOL.md, FUN_00499bd0).
  */
 export const PARAMS: ParamDef[] = [
-  { id: 'volume', label: 'VOLUME', min: 0, max: 100, module: 'volume' },
-  { id: 'irCab', label: 'IR CAB', min: 0, max: 7, module: 'irCab' },
+  { id: 'volume', label: 'VOLUME', min: 0, max: 127, module: 'volume' },
+  { id: 'irCab', label: 'IR CAB', min: 0, max: 8, module: 'irCab' },
   { id: 'time', label: 'TIME', min: 0, max: 127, module: 'delay' },
-  { id: 'space', label: 'SPACE', min: 0, max: 15, module: 'reverb' },
+  { id: 'space', label: 'SPACE', min: 0, max: 31, module: 'reverb' },
   { id: 'mod', label: 'MOD', min: 0, max: 15, module: 'mod' },
-  { id: 'antiFb', label: 'ANTI FB', min: 0, max: 7, module: 'antiFb' },
-  { id: 'comp', label: 'COMP', min: 0, max: 7, module: 'comp' },
-  { id: 'bass', label: 'BASS', min: 0, max: 100, module: 'eq' },
-  { id: 'mid', label: 'MID', min: 0, max: 100, module: 'eq' },
-  { id: 'treb', label: 'TREB', min: 0, max: 100, module: 'eq' },
+  { id: 'antiFb', label: 'ANTI FB', min: 0, max: 8, module: 'antiFb' },
+  { id: 'comp', label: 'COMP', min: 0, max: 8, module: 'comp' },
+  { id: 'bass', label: 'BASS', min: 0, max: 127, module: 'eq' },
+  { id: 'mid', label: 'MID', min: 0, max: 127, module: 'eq' },
+  { id: 'treb', label: 'TREB', min: 0, max: 127, module: 'eq' },
 ]
 
 export const PARAM_MAP = Object.fromEntries(PARAMS.map((p) => [p.id, p])) as Record<ParamId, ParamDef>
@@ -51,7 +53,7 @@ export interface ModuleDef {
 
 export const MODULES: ModuleDef[] = [
   { id: 'volume', title: 'Volume', subtitle: 'VOLUME', params: ['volume'] },
-  { id: 'irCab', title: 'IR Cab', subtitle: 'IR CAB · slot', params: ['irCab'] },
+  { id: 'irCab', title: 'IR Cab', subtitle: 'IR CAB · 0 = sem IR', params: ['irCab'] },
   { id: 'delay', title: 'Delay', subtitle: 'TIME', params: ['time'] },
   { id: 'reverb', title: 'Reverb', subtitle: 'SPACE', params: ['space'] },
   { id: 'mod', title: 'Mod', subtitle: 'MOD', params: ['mod'] },
@@ -62,8 +64,47 @@ export const MODULES: ModuleDef[] = [
 
 export const MODULE_MAP = Object.fromEntries(MODULES.map((m) => [m.id, m])) as Record<ModuleId, ModuleDef>
 
+/**
+ * O pedal não tem bypass por módulo: tem 3 chaves de seção (bytes 0x0A–0x0C do preset).
+ * Os toggles dos nós controlam a seção inteira a que pertencem.
+ */
+export interface SectionDef {
+  id: SectionId
+  label: string
+  modules: ModuleId[]
+  note: string
+}
+
+export const SECTIONS: SectionDef[] = [
+  { id: 'ir', label: 'IR', modules: ['irCab'], note: 'IR CAB' },
+  { id: 'ambience', label: 'Ambiente', modules: ['delay', 'reverb', 'mod'], note: 'TIME · SPACE · MOD' },
+  { id: 'tone', label: 'Tonalidade', modules: ['antiFb', 'comp', 'eq'], note: 'ANTI FB · COMP · BASS · MID · TREB' },
+]
+
+export const SECTION_MAP = Object.fromEntries(SECTIONS.map((s) => [s.id, s])) as Record<SectionId, SectionDef>
+
+/** Volume não pertence a nenhuma chave de seção no pedal (não tem bypass). */
+export const SECTION_OF_MODULE: Record<ModuleId, SectionId | null> = {
+  volume: null,
+  irCab: 'ir',
+  delay: 'ambience',
+  reverb: 'ambience',
+  mod: 'ambience',
+  antiFb: 'tone',
+  comp: 'tone',
+  eq: 'tone',
+}
+
 export const IR_SLOT_COUNT = 8
-export const DISTANCE_RANGE = { min: 0, max: 10 } as const
+
+/** Distância gravada junto com cada IR, em % (float32 no registro = valor / 100). */
+export const DISTANCE_RANGE = { min: 0, max: 100 } as const
+export const DEFAULT_DISTANCE = 50
+
+/** IR CAB 0 = sem IR; 1–8 = IRs 1–8 (índice de flash 0–7). */
+export function cabinetToIrIndex(cabinet: number): number | null {
+  return cabinet >= 1 && cabinet <= IR_SLOT_COUNT ? cabinet - 1 : null
+}
 
 export interface CustomIrMeta {
   name: string
@@ -103,3 +144,5 @@ export const SAMPLE_PRESETS: Record<PresetSlot, Preset> = {
 }
 
 export const PRESET_SLOTS: PresetSlot[] = ['A', 'B', 'C']
+
+export const slotToIndex = (slot: PresetSlot): number => PRESET_SLOTS.indexOf(slot)

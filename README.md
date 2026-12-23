@@ -1,46 +1,61 @@
 # Cube Baby AC Editor (protótipo)
 
-Editor visual para o pedal **M-VAVE Cube Baby AC** (violão): réplica do painel amarelo com os 10 knobs reais, canvas de nós estilo BlackboxEdit (React Flow) e comunicação USB-MIDI via Web MIDI API + SysEx.
+Editor visual para o pedal **M-VAVE Cube Baby AC** (violão): réplica do painel amarelo com os 10 knobs reais, canvas de nós estilo BlackboxEdit (React Flow) e comunicação USB-MIDI via Web MIDI API + SysEx **do Cube Baby AC**.
 
 ## Como rodar
 
 ```bash
 npm install
-npm run dev
+npm run dev      # http://localhost:3000
+npm test         # vetores reais do CubeSuite + cliente contra pedal simulado
 ```
 
 Abra `http://localhost:3000` no **Chrome ou Edge (desktop)** — são os navegadores com Web MIDI + SysEx.
 
 ## Como conectar o pedal
 
-1. **Feche o CubeSuite.exe.** A porta USB-MIDI só pode ser aberta por um programa por vez; se estiver aberto, o editor mostra "Porta MIDI ocupada".
-2. Ligue o Cube Baby AC via USB.
+1. **Feche o CubeSuite.exe.** A porta USB-MIDI só pode ser aberta por um programa por vez; se estiver ocupado, o editor mostra "Porta MIDI ocupada".
+2. Ligue o Cube Baby AC via cabo USB (**o Bluetooth não é usado**; a conexão é USB-MIDI).
 3. Clique em **Conectar via USB-MIDI** e aceite a permissão MIDI **com SysEx**.
-4. As portas com nome `Cube`/`M-VAVE` são detectadas automaticamente; se não forem, selecione manualmente.
-5. Todo tráfego aparece no log SysEx (hex) à direita.
+4. As portas aparecem como `USB2.0 Device` (SmartlinkTechnology, USB `301a:5555`) e são detectadas automaticamente; se não forem, selecione manualmente.
+5. O editor faz o handshake: `identify` (0x11) → informações do dispositivo (banco 0, `0x2100`) → confere o chip `0x4FCE` (Cube Baby AC). O painel direito mostra modelo, firmware, chip e base da área de IR.
+6. Ao conectar, o preset do slot ativo é lido automaticamente (se não houver alterações locais não gravadas). "Ler do pedal" e "Gravar no pedal" leem/gravam sob demanda; "Gravar no pedal" confere por releitura.
+
+## Protocolo implementado
+
+Reconstruído a partir de engenharia reversa pública do CubeSuite V2.8.10 para o AC — [walbertfreitas/cubebaby-editor](https://github.com/walbertfreitas/cubebaby-editor) (`docs/PROTOCOL.md`, capturas USB + Ghidra, MIT) e da família Cube Baby — [MrGariZack/cubecontrol](https://github.com/MrGariZack/cubecontrol) (MIT).
+
+- **SysEx:** `F0 <pack7(quadro)> F7` — packing LSB-first de 7 bits (o `F0 00 32 …` das capturas é o resultado do packing; não é manufacturer ID).
+- **Quadro:** `00 59 | CMD | LEN u24 LE | DATA | CHK`, `CHK = ~soma(DATA) & 0xFF`.
+- **Comandos:** `0x11` identify, `0x12` status, `0x21` apagar setor (timeout 30 s), `0x22` escrever memória, `0x23` ler memória, `0x00` ACK (status 0 = ok).
+- **Blocos:** chip `0x4FCE` usa escritas de 128 bytes e leituras de 113 (`bloco − 15`).
+- **Presets:** banco 5, endereço 0, 48 bytes (A/B/C, 16 bytes cada). Offsets: `00` TREB, `01` MID, `02` BASS, `03` TIME, `04` MOD, `05` VOLUME, `06` ANTI FB, `07` SPACE, `08` COMP, `09` IR CAB, `0A` IR, `0B` Ambiente (TIME/SPACE/MOD), `0C` Tonalidade (ANTI FB/COMP/EQ).
+- **Ao vivo:** escrita de 1 byte em banco 5, endereço `0x80000000 + slot*16 + offset` (RAM; não persiste até "Gravar no pedal").
+- **Gravar preset:** lê os 48 bytes, substitui o slot, grava os 48 bytes, relê e compara.
+- **Faixas:** VOLUME 0–127, IR CAB 0–8 (0 = sem IR; 1–8 = IRs 1–8), TIME 0–127, SPACE 0–31, MOD 0–15, ANTI FB 0–8, COMP 0–8, BASS/MID/TREB 0–127.
+- **Seções:** o pedal tem 3 chaves de seção, não bypass por módulo. Os toggles dos nós controlam a seção inteira (IR, Ambiente, Tonalidade). VOLUME não tem chave (nó "sempre ativo").
+- **IRs:** 8 setores de 4 KB em banco 0 a partir de `irBase` (`0x69000` no AC). Registro de `0x808` bytes: flag `0`, float32 de distância (`% / 100`) em offset 4, 512 amostras float32 em offset 8; resto do setor apagado (`0xFF`). Gravação: backup (leitura do registro anterior) → apagar setor (`0x21`) → escrever (`0x22`) → reler e comparar. WAVs aceitos: 48 kHz, PCM 16/24/32 ou float 32; usa as primeiras 512 amostras do primeiro canal, sem reamostragem nem normalização (como o CubeSuite).
+- **Trava de segurança:** o cliente só apaga/escreve flash dentro da área de IRs (`irBase … irBase + 8×0x1000`); o firmware fica na mesma flash. Chip diferente de `0x4FCE` é recusado.
 
 ## Simulado vs. real
 
 | Recurso | Modo simulação | Modo real (pedal conectado) |
 |---|---|---|
-| Knobs, sliders, toggles, troca A/B/C | ✅ pedal virtual em memória | ✅ local; envio ao vivo é stub |
-| Ler / Gravar preset | ✅ pedal virtual | ⛔ stub `readPreset` / `writePreset` |
-| Upload de IR (.wav 48 kHz) + backup automático | ✅ pedal virtual | ⛔ stub `readCustomIR` / `uploadCustomIR` (upload é cancelado se o backup falhar) |
-| Detecção de porta / porta ocupada / desconexão | — | ✅ Web MIDI real |
+| Knobs, sliders, toggles de seção, troca A/B/C | ✅ pedal virtual em memória | ✅ edição ao vivo via SysEx (`0x22` em `0x80000000+…`) |
+| Ler / Gravar preset | ✅ pedal virtual | ✅ `0x23` / `0x22` + releitura de verificação |
+| Upload de IR (.wav 48 kHz) + backup automático | ✅ pedal virtual | ✅ apagar setor + gravar `0x808` + verificação; backup antes |
+| Metadados de IR (distância) | ✅ | ✅ lidos do registro no pedal |
+| Handshake, detecção de chip, porta ocupada, desconexão | — | ✅ |
 | Envio de bytes brutos | registra no log | ✅ envia para a porta |
 
-Os dados iniciais são os **dois presets reais** do AC (Preset 1 → A, Preset 2 → B; C é uma cópia de A, pois não há dados reais para C).
-
-## Onde plugar o protocolo
-
-`src/lib/sysex.ts` contém os stubs `readPreset`, `writePreset`, `uploadCustomIR`, `readCustomIR`, `sendParameterChange` e `sendModuleEnable`, todos marcados com `// TODO: implementar conforme protocolo cubecontrol / capturas do CubeSuite.exe`. Nenhum comando SysEx do pedal foi inventado. Use o projeto **cubecontrol** e capturas USB (USBPcap + Wireshark) do CubeSuite.exe como referência. O BlackboxEdit é apenas referência visual.
+Os dados iniciais do modo simulado são os **dois presets reais** do AC (Preset 1 → A, Preset 2 → B; C é uma cópia de A, pois não há dados reais para C).
 
 ## Limitações conhecidas
 
-- Protocolo SysEx do AC não implementado (stubs).
-- Faixas dos knobs (`src/lib/params.ts`) são provisórias: cobrem os valores observados nos presets reais e precisam ser confirmadas.
-- A ordem dos nós no canvas segue o painel físico; a ordem real de processamento não é confirmada. Reordenação está desabilitada (`CAPABILITIES.chainReorder = false`) — só a posição visual dos nós pode ser arrastada.
-- Toggles on/off por módulo funcionam no simulador; não se sabe se o AC expõe bypass por módulo.
+- Validado contra os quadros capturados do CubeSuite (testes) e contra um pedal AC simulado nos testes; a gravação em hardware real ainda não foi exercitada neste ambiente — teste primeiro com "Ler do pedal" antes de gravar.
+- O protocolo não oferece reordenação da cadeia (`CAPABILITIES.chainReorder = false`); só a posição visual dos nós pode ser arrastada. O canvas segue a ordem do painel, não uma ordem de processamento confirmada.
+- Nomes de IR e origem (URL/arquivo) são metadados locais do editor (o registro do pedal não guarda nome); a distância (%) fica gravada no registro de cada IR.
+- Presets de fábrica, restauração de banco/IRs, reset de fábrica e atualização de firmware não estão implementados (firmware é intencionalmente deixado de fora).
+- O seletor A/B/C do pedal não muda pelo protocolo; ele só escolhe qual preset o editor está editando.
 - Web MIDI não funciona no Safari/Firefox nem em iOS.
-- O Bluetooth do pedal não é usado: a conexão é exclusivamente USB-MIDI (nada de Web Bluetooth). Mantenha o cabo USB conectado.
 - Se o editor estiver aberto dentro do preview do v0 (iframe), o navegador pode bloquear o Web MIDI. Use o botão "Abrir editor em nova aba".

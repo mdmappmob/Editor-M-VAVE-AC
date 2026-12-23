@@ -1,14 +1,15 @@
 import { useId, useState, type ChangeEvent } from 'react'
 import { FileAudio, ShieldCheck } from 'lucide-react'
-import { DISTANCE_RANGE, IR_SLOT_COUNT } from '../../lib/params'
-import { parseWav, REQUIRED_SAMPLE_RATE, type WavInfo } from '../../lib/wav'
+import { DEFAULT_DISTANCE, DISTANCE_RANGE, IR_SLOT_COUNT } from '../../lib/params'
+import { decodeWav, REQUIRED_SAMPLE_RATE, type WavInfo } from '../../lib/wav'
 import { useActivePreset, useEditor } from '../../store/editor'
 import { ConfirmDialog } from '../ConfirmDialog'
 
 interface PickedFile {
   fileName: string
-  data: ArrayBuffer
+  samples: Float32Array
   info: WavInfo
+  truncated: boolean
 }
 
 const fieldClass =
@@ -24,8 +25,11 @@ export function CustomIrForm() {
 
   const [picked, setPicked] = useState<PickedFile | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
-  const [targetSlot, setTargetSlot] = useState(params.irCab)
+  const [targetSlot, setTargetSlot] = useState(() => Math.min(IR_SLOT_COUNT - 1, Math.max(0, params.irCab - 1)))
   const [confirming, setConfirming] = useState(false)
+
+  const distance = customIr.distance ?? DEFAULT_DISTANCE
+  const target = irSlots[targetSlot]
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -33,21 +37,21 @@ export function CustomIrForm() {
     setFileError(null)
     if (!file) return
     try {
-      const data = await file.arrayBuffer()
-      const info = parseWav(data)
-      if (info.sampleRate !== REQUIRED_SAMPLE_RATE) {
-        setFileError(`Taxa de amostragem ${info.sampleRate} Hz. O Cube Baby AC exige 48 kHz — converta o arquivo antes.`)
+      const decoded = decodeWav(await file.arrayBuffer())
+      if (decoded.info.sampleRate !== REQUIRED_SAMPLE_RATE) {
+        setFileError(`Taxa de amostragem ${decoded.info.sampleRate} Hz. O Cube Baby AC exige 48 kHz — converta o arquivo antes.`)
         return
       }
-      setPicked({ fileName: file.name, data, info })
-      if (!customIr.name) setCustomIr({ name: file.name.replace(/\.wav$/i, '') })
-      setCustomIr({ source: file.name })
+      setPicked({ fileName: file.name, samples: decoded.samples, info: decoded.info, truncated: decoded.truncated })
+      setCustomIr({
+        source: file.name,
+        ...(customIr.name.trim() ? {} : { name: file.name.replace(/\.wav$/i, '') }),
+      })
     } catch (err) {
       setFileError(err instanceof Error ? err.message : 'Falha ao ler o arquivo.')
     }
   }
 
-  const target = irSlots[targetSlot]
   const canUpload = !!picked && customIr.name.trim().length > 0 && !busy
 
   return (
@@ -80,14 +84,14 @@ export function CustomIrForm() {
       <label className="flex flex-col gap-1 text-xs text-muted" htmlFor={`${uid}-distance`}>
         <span className="flex justify-between">
           Distância
-          <span className="font-mono text-pedal">{customIr.distance ?? '—'}</span>
+          <span className="font-mono text-pedal">{customIr.distance == null ? `padrão ${DEFAULT_DISTANCE}%` : `${distance}%`}</span>
         </span>
         <input
           id={`${uid}-distance`}
           type="range"
           min={DISTANCE_RANGE.min}
           max={DISTANCE_RANGE.max}
-          value={customIr.distance ?? DISTANCE_RANGE.min}
+          value={distance}
           onChange={(e) => setCustomIr({ distance: Number(e.target.value) })}
           className="accent-pedal"
         />
@@ -104,9 +108,14 @@ export function CustomIrForm() {
             <span className="block font-mono text-[11px] text-muted">
               {picked.info.sampleRate / 1000} kHz · {picked.info.bitsPerSample} bit · {picked.info.channels} ch · {picked.info.durationMs} ms
             </span>
+            {picked.truncated && (
+              <span className="mt-1 block text-[11px] text-pedal">
+                O pedal guarda só 512 amostras (~10,7 ms); serão usadas as primeiras 512 do arquivo.
+              </span>
+            )}
           </span>
         ) : (
-          <span>Selecionar .wav (48 kHz)</span>
+          <span>Selecionar .wav (48 kHz · PCM 16/24/32 ou float 32)</span>
         )}
         <input id={`${uid}-file`} type="file" accept=".wav,audio/wav,audio/x-wav" className="sr-only" onChange={(e) => void onFile(e)} />
       </label>
@@ -120,9 +129,9 @@ export function CustomIrForm() {
         <label className="flex flex-1 flex-col gap-1 text-xs text-muted" htmlFor={`${uid}-slot`}>
           Slot de destino
           <select id={`${uid}-slot`} className={fieldClass} value={targetSlot} onChange={(e) => setTargetSlot(Number(e.target.value))}>
-            {Array.from({ length: IR_SLOT_COUNT }, (_, i) => (
-              <option key={i} value={i}>
-                {i} · {irSlots[i]?.name}
+            {irSlots.map((slot) => (
+              <option key={slot.index} value={slot.index}>
+                Slot {slot.index + 1} · {slot.name}
               </option>
             ))}
           </select>
@@ -133,18 +142,19 @@ export function CustomIrForm() {
           onClick={() => setConfirming(true)}
           className="rounded-lg bg-pedal px-3 py-1.5 text-sm font-semibold text-pedal-ink hover:brightness-110 disabled:opacity-40"
         >
-          Enviar
+          Gravar IR
         </button>
       </div>
       <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted">
         <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-active" aria-hidden="true" />
-        Antes de sobrescrever, o slot atual é lido e salvo como backup. Se o backup falhar, o envio é cancelado.
+        Antes de sobrescrever, o slot atual é lido e salvo como backup. Se o backup falhar, a gravação é cancelada. Para ouvir, selecione o
+        mesmo número no controle IR CAB.
       </p>
 
       <ConfirmDialog
         open={confirming}
-        title={`Sobrescrever slot ${targetSlot}?`}
-        confirmLabel="Fazer backup e enviar"
+        title={`Sobrescrever slot ${targetSlot + 1}?`}
+        confirmLabel="Fazer backup e gravar"
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false)
@@ -153,14 +163,14 @@ export function CustomIrForm() {
             slot: targetSlot,
             name: customIr.name.trim(),
             source: customIr.source || picked.fileName,
-            distance: customIr.distance,
-            data: picked.data,
-            sampleRate: picked.info.sampleRate,
+            distance,
+            samples: picked.samples,
           })
         }}
       >
-        O slot {targetSlot} atualmente contém <strong className="text-foreground">{target?.name}</strong>. Um backup
-        automático será feito antes de gravar <strong className="text-foreground">{customIr.name}</strong>.
+        O slot {targetSlot + 1} atualmente contém <strong className="text-foreground">{target?.name}</strong>. Um backup automático será
+        feito e depois o setor de flash do slot será apagado para gravar{' '}
+        <strong className="text-foreground">{customIr.name}</strong>.
       </ConfirmDialog>
     </div>
   )

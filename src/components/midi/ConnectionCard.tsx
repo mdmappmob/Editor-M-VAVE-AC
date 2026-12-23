@@ -21,6 +21,7 @@ export function ConnectionCard() {
   const uid = useId()
   const midi = useEditor((s) => s.midi)
   const mode = useEditor((s) => s.mode)
+  const device = useEditor((s) => s.device)
   const connect = useEditor((s) => s.connect)
   const disconnect = useEditor((s) => s.disconnect)
   const selectPorts = useEditor((s) => s.selectPorts)
@@ -51,6 +52,19 @@ export function ConnectionCard() {
       <p role="status" className="text-xs leading-relaxed text-muted">
         {midi.message}
       </p>
+
+      {midi.status === 'connected' && device && (
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-border bg-background px-3 py-2 text-[11px]">
+          <dt className="text-muted">Modelo</dt>
+          <dd className="text-right text-foreground">Cube Baby AC</dd>
+          <dt className="text-muted">Firmware</dt>
+          <dd className="text-right font-mono text-foreground">{device.version}</dd>
+          <dt className="text-muted">Chip</dt>
+          <dd className="text-right font-mono text-foreground">0x{device.chipId.toString(16).toUpperCase()}</dd>
+          <dt className="text-muted">Área de IR</dt>
+          <dd className="text-right font-mono text-foreground">0x{device.irBase.toString(16).toUpperCase()}</dd>
+        </dl>
+      )}
 
       {isEmbedded() && midi.status !== 'connected' && (
         <a
